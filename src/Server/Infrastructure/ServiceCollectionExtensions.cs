@@ -43,7 +43,7 @@ public static class ServiceCollectionExtensions
 
     public static IServiceCollection AddServerGrpc(this IServiceCollection services, IHostEnvironment environment)
     {
-        services.AddGrpc();
+        services.AddGrpc(o => o.Interceptors.Add<ExceptionMappingInterceptor>());
 
         services.AddOptions<GrpcServiceOptions>()
             .Configure<IOptions<LimitsOptions>>((grpc, limits) =>

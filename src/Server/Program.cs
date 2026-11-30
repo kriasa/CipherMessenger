@@ -8,7 +8,7 @@ builder.Services
     .AddServerOptions(builder.Configuration)
     .AddPersistence(builder.Configuration)
     .AddServerAuth()
-    .AddRoomServices()
+    .AddApplicationServices()
     .AddServerGrpc(builder.Environment);
 
 var app = builder.Build();
