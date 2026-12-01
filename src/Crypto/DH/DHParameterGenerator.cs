@@ -7,21 +7,6 @@ public readonly record struct DHParams(BigInteger P, BigInteger G);
 public static class DHParameterGenerator
 {
     private const int BL = 1024;
-
-    public static DHParams GetParams()
-    {
-        using var cts = new CancellationTokenSource();
-        var token = cts.Token;
-
-        var tasks = Enumerable.Range(0, Environment.ProcessorCount)
-            .Select(_ => Task.Run(() => FindParams(token), token))
-            .ToArray();
-
-        var result = Task.WhenAny(tasks).Result.Result;
-        cts.Cancel();
-        return result;
-    }
-
     private static DHParams FindParams(CancellationToken token)
     {
         while (true)
@@ -44,5 +29,45 @@ public static class DHParameterGenerator
         rez[^1] = (byte)((rez[^1] & ((1 << (bitPos + 1)) - 1)) | (1 << bitPos));
         rez[0] |= 1;
         return new BigInteger(rez, isUnsigned: true);
+    }
+    public static async Task<DHParams> GetParamsAsync(CancellationToken cancellationToken = default)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var tcs = new TaskCompletionSource<DHParams>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var workers = Enumerable.Range(0, Math.Max(1, Environment.ProcessorCount))
+            .Select(_ => Task.Factory.StartNew(
+                () => Worker(tcs, cts),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default))
+            .ToArray();
+
+        using var registration = cancellationToken.Register(() => tcs.TrySetCanceled(cancellationToken));
+        try
+        {
+            return await tcs.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            cts.Cancel();
+            await Task.WhenAll(workers).ConfigureAwait(false);
+        }
+    }
+    public static DHParams GetParams(CancellationToken cancellationToken = default) => Task.Run(() => GetParamsAsync(cancellationToken)).GetAwaiter().GetResult();
+
+    private static void Worker(TaskCompletionSource<DHParams> tcs, CancellationTokenSource cts)
+    {
+        try
+        {
+            var result = FindParams(cts.Token);
+            if (tcs.TrySetResult(result)) cts.Cancel();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (tcs.TrySetException(ex)) cts.Cancel();
+        }
     }
 }
