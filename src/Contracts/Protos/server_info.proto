@@ -16,4 +16,5 @@ message GetInfoReply {
   string version = 1;
   google.protobuf.Timestamp server_time_utc = 2;
   bool database_available = 3;
+  bool broker_available = 4;
 }

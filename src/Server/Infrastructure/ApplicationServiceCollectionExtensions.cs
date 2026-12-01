@@ -9,6 +9,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<AccountManager>();
         services.AddScoped<RoomManager>();
         services.AddScoped<ContactManager>();
+        services.AddScoped<MessageManager>();
         return services;
     }
 }

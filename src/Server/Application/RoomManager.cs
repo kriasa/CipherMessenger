@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using src.Contracts;
 using src.Server.Data;
 using src.Server.Data.Entities;
+using src.Server.Messaging;
 
 namespace src.Server.Application;
 public sealed record CipherSpec(
@@ -13,7 +14,7 @@ public sealed record CipherSpec(
     int? Rc5Rounds);
 public sealed record DhSpec(byte[] P, byte[] G);
 
-public sealed class RoomManager(ChatDbContext db, TimeProvider time, ILogger<RoomManager> logger)
+public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, ReceiveRegistry registry, TimeProvider time, ILogger<RoomManager> logger)
 {
     public async Task<Room> CreateAsync(Guid me, Guid peerId, CipherSpec cipher, DhSpec? dh, CancellationToken ct)
     {
@@ -186,6 +187,27 @@ public sealed class RoomManager(ChatDbContext db, TimeProvider time, ILogger<Roo
 
         if (closed > 0) logger.LogInformation("Закрыто комнат: {Count}", closed);
         return closed;
+    }
+    private async Task CleanUpMessagingAsync(List<Guid> roomIds, CancellationToken ct)
+    {
+        foreach (var id in roomIds) registry.CancelRoom(id);
+
+        var members = await db.RoomMembers.AsNoTracking()
+            .Where(m => roomIds.Contains(m.RoomId))
+            .Select(m => new { m.RoomId, m.UserId })
+            .ToListAsync(ct);
+
+        foreach (var room in members.GroupBy(m => m.RoomId))
+        {
+            try
+            {
+                await broker.DeleteRoomQueuesAsync(room.Key, room.Select(m => m.UserId).ToList(), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Не удалось удалить очереди комнаты {Room}", room.Key);
+            }
+        }
     }
     private async Task<Room> LoadAsync(Guid roomId, Guid me, CancellationToken ct)
     {

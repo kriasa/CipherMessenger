@@ -7,7 +7,8 @@ public enum ErrorKind
     NotFound,
     AlreadyExists,
     FailedPrecondition,
-    Aborted
+    Aborted,
+    Unavailable
 }
 
 public sealed class AppException(ErrorKind kind, string message) : Exception(message)
@@ -20,4 +21,5 @@ public sealed class AppException(ErrorKind kind, string message) : Exception(mes
     public static AppException AlreadyExists(string message) => new(ErrorKind.AlreadyExists, message);
     public static AppException FailedPrecondition(string message) => new(ErrorKind.FailedPrecondition, message);
     public static AppException Aborted(string message) => new(ErrorKind.Aborted, message);
+    public static AppException Unavailable(string message) => new(ErrorKind.Unavailable, message);
 }

@@ -8,6 +8,7 @@ builder.Services
     .AddServerOptions(builder.Configuration)
     .AddPersistence(builder.Configuration)
     .AddServerAuth()
+    .AddMessaging()
     .AddApplicationServices()
     .AddServerGrpc(builder.Environment);
 
@@ -22,6 +23,7 @@ app.MapGrpcService<ServerInfoGrpcService>();
 app.MapGrpcService<AuthGrpcService>();
 app.MapGrpcService<ContactGrpcService>();
 app.MapGrpcService<RoomGrpcService>();
+app.MapGrpcService<MessagingGrpcService>();
 if (app.Environment.IsDevelopment()) app.MapGrpcReflectionService().AllowAnonymous();
 
 app.Run();

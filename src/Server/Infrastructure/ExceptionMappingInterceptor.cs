@@ -43,6 +43,7 @@ public sealed class ExceptionMappingInterceptor : Interceptor
             ErrorKind.AlreadyExists => StatusCode.AlreadyExists,
             ErrorKind.FailedPrecondition => StatusCode.FailedPrecondition,
             ErrorKind.Aborted => StatusCode.Aborted,
+            ErrorKind.Unavailable => StatusCode.Unavailable,
             _ => StatusCode.Unknown
         };
         return new RpcException(new Status(code, ex.Message));
