@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="src.Client.Views.ConnectionView">
+
+  <UserControl.Styles>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="#C62828" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel Width="440" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <TextBlock Text="Подключение к серверу" FontSize="24" FontWeight="SemiBold" />
+    <TextBlock Text="Адрес сервера" />
+    <TextBox Text="{Binding ServerAddress}" Watermark="http://127.0.0.1:5000" />
+
+    <StackPanel Orientation="Horizontal" Spacing="12">
+      <Button Content="Проверить соединение" Command="{Binding CheckCommand}" />
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="80" />
+    </StackPanel>
+
+    <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Classes.error="{Binding IsError}" />
+  </StackPanel>
+
+</UserControl>

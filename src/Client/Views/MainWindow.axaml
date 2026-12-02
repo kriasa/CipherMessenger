@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="src.Client.Views.MainWindow"
+        Title="Защищённый чат"
+        Width="960" Height="640" MinWidth="640" MinHeight="480"
+        WindowStartupLocation="CenterScreen">
+
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Padding="12,6" BorderThickness="0,1,0,0" BorderBrush="Gray">
+      <TextBlock Text="{Binding StatusText}" Opacity="0.7" />
+    </Border>
+    <ContentControl Content="{Binding Navigation.CurrentPage}" />
+  </DockPanel>
+
+</Window>
