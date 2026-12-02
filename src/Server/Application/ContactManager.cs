@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using src.Server.Data;
 using src.Server.Data.Entities;
+using src.Server.Events;
 
 namespace src.Server.Application;
 
@@ -11,15 +12,17 @@ public enum ContactState
     Incoming,
     Outgoing
 }
+
 public sealed record ContactView(Guid UserId, string Login, ContactState State, DateTime SinceUtc);
 
 public sealed class ContactManager(
     ChatDbContext db,
     RoomManager rooms,
+    IEventHub hub,
     TimeProvider time,
     ILogger<ContactManager> logger)
 {
-    public async Task<ContactView> SendRequestAsync(Guid me, string login, CancellationToken ct)
+    public async Task<ContactView> SendRequestAsync(Guid me, string myLogin, string login, CancellationToken ct)
     {
         login = login.Trim();
         if (login.Length == 0) throw AppException.InvalidArgument("Укажите логин");
@@ -31,7 +34,8 @@ public sealed class ContactManager(
             .FirstOrDefaultAsync(ct)
             ?? throw AppException.NotFound("Пользователь не найден");
 
-        if (target.Id == me) throw AppException.InvalidArgument("Нельзя добавить в контакты самого себя");
+        if (target.Id == me)
+            throw AppException.InvalidArgument("Нельзя добавить в контакты самого себя");
 
         var (a, b) = ContactLink.OrderPair(me, target.Id);
         var existing = await db.ContactLinks.AsNoTracking()
@@ -69,9 +73,10 @@ public sealed class ContactManager(
         }
 
         logger.LogInformation("Запрос в контакты: {From} -> {To}", me, target.Id);
+        Notify(target.Id, EventKind.ContactRequestReceived, me, myLogin);
         return new ContactView(target.Id, target.Login, ContactState.Outgoing, now);
     }
-    public async Task<ContactView?> RespondAsync(Guid me, Guid otherId, bool accept, CancellationToken ct)
+    public async Task<ContactView?> RespondAsync(Guid me, string myLogin, Guid otherId, bool accept, CancellationToken ct)
     {
         var other = await db.Users.AsNoTracking()
             .Where(u => u.Id == otherId)
@@ -80,12 +85,14 @@ public sealed class ContactManager(
             ?? throw AppException.NotFound("Пользователь не найден");
 
         var (a, b) = ContactLink.OrderPair(me, otherId);
-        var pending = db.ContactLinks.Where(c => c.UserAId == a && c.UserBId == b && c.Status == ContactLinkStatus.Pending && c.RequesterId == otherId);
+        var pending = db.ContactLinks.Where(c =>
+            c.UserAId == a && c.UserBId == b && c.Status == ContactLinkStatus.Pending && c.RequesterId == otherId);
 
         if (!accept)
         {
             var deleted = await pending.ExecuteDeleteAsync(ct);
             if (deleted == 0) throw IncomingRequestNotFound();
+            Notify(otherId, EventKind.ContactRequestDeclined, me, myLogin);
             return null;
         }
 
@@ -95,18 +102,29 @@ public sealed class ContactManager(
             .SetProperty(c => c.RespondedAtUtc, (DateTime?)now), ct);
         if (updated == 0) throw IncomingRequestNotFound();
 
+        Notify(otherId, EventKind.ContactRequestAccepted, me, myLogin);
         return new ContactView(other.Id, other.Login, ContactState.Accepted, now);
     }
-    public async Task RemoveAsync(Guid me, Guid otherId, CancellationToken ct)
+    public async Task RemoveAsync(Guid me, string myLogin, Guid otherId, CancellationToken ct)
     {
         var (a, b) = ContactLink.OrderPair(me, otherId);
+
+        var previous = await db.ContactLinks.AsNoTracking()
+            .Where(c => c.UserAId == a && c.UserBId == b)
+            .Select(c => (ContactLinkStatus?)c.Status)
+            .FirstOrDefaultAsync(ct);
+
         var deleted = await db.ContactLinks
-            .Where(c => c.UserAId == a && c.UserBId == b && (c.Status == ContactLinkStatus.Accepted || c.RequesterId == me))
+            .Where(c => c.UserAId == a && c.UserBId == b
+                        && (c.Status == ContactLinkStatus.Accepted || c.RequesterId == me))
             .ExecuteDeleteAsync(ct);
 
         if (deleted == 0) throw AppException.NotFound("Контакт не найден");
+
         var closedRooms = await rooms.CloseOpenRoomsBetweenAsync(me, otherId, ct);
         logger.LogInformation("Связь удалена: {Me} x {Other}, закрыто комнат: {Rooms}", me, otherId, closedRooms);
+
+        Notify(otherId,previous == ContactLinkStatus.Pending ? EventKind.ContactRequestCancelled : EventKind.ContactRemoved, me, myLogin);
     }
 
     public async Task<IReadOnlyList<ContactView>> ListAsync(Guid me, CancellationToken ct)
@@ -129,9 +147,11 @@ public sealed class ContactManager(
             .Select(r => r.Status == ContactLinkStatus.Accepted
                 ? new ContactView(r.OtherId, r.OtherLogin, ContactState.Accepted, r.RespondedAtUtc ?? r.CreatedAtUtc)
                 : new ContactView(r.OtherId, r.OtherLogin,
-                r.RequesterId == me ? ContactState.Outgoing : ContactState.Incoming, r.CreatedAtUtc))
+                    r.RequesterId == me ? ContactState.Outgoing : ContactState.Incoming, r.CreatedAtUtc))
             .ToList();
     }
+
+    private void Notify(Guid recipientId, EventKind kind, Guid fromUserId, string fromLogin) => hub.Publish(recipientId, new AppEvent(kind, time.GetUtcNow().UtcDateTime, fromUserId, fromLogin));
 
     private static AppException IncomingRequestNotFound() => AppException.NotFound("Входящий запрос не найден или уже обработан");
 }

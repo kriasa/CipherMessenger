@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "src.Contracts";
+
+package chat.v1;
+
+// Служебные события в реальном времени. Требует авторизации.
+//
+// Правила:
+//  * Клиент держит поток открытым всё время работы (один поток на пользователя; допускается несколько,
+//    каждый получает все события).
+//  * Событие только сообщает, что что-то изменилось. Сами данные клиент получает обычными вызовами
+//    (ListContacts, ListRooms, GetRoom).
+//  * События не сохраняются: офлайн-пользователь их не получит, доставка «лучшее усилие»
+//    (при переполнении очереди подписчика старые события отбрасываются).
+//  * Поэтому порядок работы клиента: сначала Subscribe, и когда придёт SUBSCRIBED, загрузить актуальное состояние
+//    (ListContacts, ListRooms). Так же поступать после каждого переподключения.
+//  * Получателем события всегда является второй участник; о собственных действиях событие не приходит.
+//  * Новые сообщения событиями не передаются: их приносит MessagingService.Receive.
+service EventService {
+  rpc Subscribe (SubscribeRequest) returns (stream ServerEvent);
+}
+
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  // Поток открыт. Приходит первым; сигнал загрузить актуальное состояние.
+  EVENT_TYPE_SUBSCRIBED = 1;
+  // user_id, login: кто прислал запрос в контакты.
+  EVENT_TYPE_CONTACT_REQUEST_RECEIVED = 2;
+  // Ваш запрос принят. user_id, login: кто принял.
+  EVENT_TYPE_CONTACT_REQUEST_ACCEPTED = 3;
+  // Ваш запрос отклонён. user_id, login: кто отклонил.
+  EVENT_TYPE_CONTACT_REQUEST_DECLINED = 4;
+  // Отправитель отменил свой запрос к вам. user_id, login: отправитель.
+  EVENT_TYPE_CONTACT_REQUEST_CANCELLED = 5;
+  // Вас удалили из контактов. user_id, login: кто удалил.
+  EVENT_TYPE_CONTACT_REMOVED = 6;
+  // Вас пригласили в комнату. room_id; user_id, login: создатель.
+  EVENT_TYPE_ROOM_CREATED = 7;
+  // Комната закрыта. room_id; user_id: кто закрыл (может быть пусто).
+  EVENT_TYPE_ROOM_CLOSED = 8;
+  // Собеседник подключился к комнате. room_id; user_id, login: собеседник.
+  EVENT_TYPE_PEER_JOINED = 9;
+  // Собеседник отключился от комнаты (в том числе обрывом потока приёма). room_id, user_id, login.
+  EVENT_TYPE_PEER_LEFT = 10;
+  // Собеседник отправил открытое значение DH: читайте RoomInfo.peer.dh_public. room_id, key_epoch.
+  EVENT_TYPE_PEER_DH_PUBLIC = 11;
+  // Собеседник перезапустил обмен ключами. room_id, key_epoch: новая эпоха; своё значение DH нужно отправить заново.
+  EVENT_TYPE_KEY_EXCHANGE_RESTARTED = 12;
+}
+
+message SubscribeRequest {}
+
+message ServerEvent {
+  EventType type = 1;
+  google.protobuf.Timestamp occurred_at_utc = 2;
+  string user_id = 3;   // связанный пользователь (см. описание типов); может быть пусто
+  string login = 4;     // его логин; может быть пусто
+  string room_id = 5;   // для событий комнат
+  uint32 key_epoch = 6; // для событий обмена ключами
+}

@@ -24,6 +24,7 @@ app.MapGrpcService<AuthGrpcService>();
 app.MapGrpcService<ContactGrpcService>();
 app.MapGrpcService<RoomGrpcService>();
 app.MapGrpcService<MessagingGrpcService>();
+app.MapGrpcService<EventGrpcService>();
 if (app.Environment.IsDevelopment()) app.MapGrpcReflectionService().AllowAnonymous();
 
 app.Run();

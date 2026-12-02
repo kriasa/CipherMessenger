@@ -2,9 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using src.Contracts;
 using src.Server.Data;
 using src.Server.Data.Entities;
+using src.Server.Events;
 using src.Server.Messaging;
 
 namespace src.Server.Application;
+
 public sealed record CipherSpec(
     RoomAlgorithm Algorithm,
     RoomCipherMode Mode,
@@ -12,9 +14,16 @@ public sealed record CipherSpec(
     int KeySizeBytes,
     int? Rc5WordBits,
     int? Rc5Rounds);
+
 public sealed record DhSpec(byte[] P, byte[] G);
 
-public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, ReceiveRegistry registry, TimeProvider time, ILogger<RoomManager> logger)
+public sealed class RoomManager(
+    ChatDbContext db,
+    IFragmentBroker broker,
+    ReceiveRegistry registry,
+    IEventHub hub,
+    TimeProvider time,
+    ILogger<RoomManager> logger)
 {
     public async Task<Room> CreateAsync(Guid me, Guid peerId, CipherSpec cipher, DhSpec? dh, CancellationToken ct)
     {
@@ -54,7 +63,9 @@ public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, Receiv
         logger.LogInformation("Создана комната {Room}: {Creator} и {Peer}, {Algorithm}/{Mode}/{Padding}",
             room.Id, me, peerId, room.Algorithm, room.Mode, room.Padding);
 
-        return await LoadAsync(room.Id, me, ct);
+        var created = await LoadAsync(room.Id, me, ct);
+        Notify(peerId, EventKind.RoomCreated, me, LoginOf(created, me), created.Id);
+        return created;
     }
 
     public async Task<Room> JoinAsync(Guid me, Guid roomId, CancellationToken ct)
@@ -69,7 +80,10 @@ public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, Receiv
                 .SetProperty(m => m.IsConnected, true)
                 .SetProperty(m => m.JoinedAtUtc, (DateTime?)now), ct);
 
-        return await LoadAsync(room.Id, me, ct);
+        var wasConnected = room.Members.First(m => m.UserId == me).IsConnected;
+        var joined = await LoadAsync(room.Id, me, ct);
+        if (!wasConnected) Notify(PeerOf(joined, me), EventKind.PeerJoined, me, LoginOf(joined, me), joined.Id);
+        return joined;
     }
 
     public async Task LeaveAsync(Guid me, Guid roomId, CancellationToken ct)
@@ -82,12 +96,15 @@ public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, Receiv
             .ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.IsConnected, false)
                 .SetProperty(m => m.LeftAtUtc, (DateTime?)now), ct);
+
+        if (room.Members.First(m => m.UserId == me).IsConnected)
+            Notify(PeerOf(room, me), EventKind.PeerLeft, me, LoginOf(room, me), room.Id);
     }
 
     public async Task CloseAsync(Guid me, Guid roomId, CancellationToken ct)
     {
         var room = await LoadAsync(roomId, me, ct);
-        await CloseRoomsAsync([room.Id], ct);
+        await CloseRoomsAsync([room.Id], me, ct);
     }
 
     public Task<Room> GetAsync(Guid me, Guid roomId, CancellationToken ct) => LoadAsync(roomId, me, ct);
@@ -126,7 +143,9 @@ public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, Receiv
                 : AppException.Aborted("Состояние комнаты изменилось, повторите запрос");
         }
 
-        return await LoadAsync(room.Id, me, ct);
+        var submitted = await LoadAsync(room.Id, me, ct);
+        Notify(PeerOf(submitted, me), EventKind.PeerDhPublic, me, LoginOf(submitted, me), submitted.Id, submitted.KeyEpoch);
+        return submitted;
     }
 
     public async Task<Room> RestartKeyExchangeAsync(Guid me, Guid roomId, CancellationToken ct)
@@ -148,7 +167,10 @@ public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, Receiv
         }
 
         logger.LogInformation("Обмен ключами перезапущен в комнате {Room} пользователем {User}", room.Id, me);
-        return await LoadAsync(room.Id, me, ct);
+
+        var restarted = await LoadAsync(room.Id, me, ct);
+        Notify(PeerOf(restarted, me), EventKind.KeyExchangeRestarted, me, LoginOf(restarted, me), restarted.Id, restarted.KeyEpoch);
+        return restarted;
     }
 
     public async Task<int> CloseOpenRoomsBetweenAsync(Guid x, Guid y, CancellationToken ct)
@@ -160,16 +182,21 @@ public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, Receiv
             .Select(r => r.Id)
             .ToListAsync(ct);
 
-        return await CloseRoomsAsync(ids, ct);
+        return await CloseRoomsAsync(ids, x, ct);
     }
 
-    private async Task<int> CloseRoomsAsync(IEnumerable<Guid> roomIds, CancellationToken ct)
+    private async Task<int> CloseRoomsAsync(IEnumerable<Guid> roomIds, Guid actorId, CancellationToken ct)
     {
         var ids = roomIds.Distinct().ToList();
         if (ids.Count == 0) return 0;
 
         var now = time.GetUtcNow().UtcDateTime;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        var openIds = await db.Rooms
+            .Where(r => ids.Contains(r.Id) && r.Status == RoomStatus.Open)
+            .Select(r => r.Id)
+            .ToListAsync(ct);
 
         var closed = await db.Rooms
             .Where(r => ids.Contains(r.Id) && r.Status == RoomStatus.Open)
@@ -186,9 +213,17 @@ public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, Receiv
         await tx.CommitAsync(ct);
 
         if (closed > 0) logger.LogInformation("Закрыто комнат: {Count}", closed);
+
+        var members = await CleanUpMessagingAsync(ids, ct);
+
+        foreach (var (roomId, userId) in members)
+            if (openIds.Contains(roomId) && userId != actorId)
+                Notify(userId, EventKind.RoomClosed, actorId, null, roomId);
+
         return closed;
     }
-    private async Task CleanUpMessagingAsync(List<Guid> roomIds, CancellationToken ct)
+
+    private async Task<List<(Guid RoomId, Guid UserId)>> CleanUpMessagingAsync(List<Guid> roomIds, CancellationToken ct)
     {
         foreach (var id in roomIds) registry.CancelRoom(id);
 
@@ -208,7 +243,10 @@ public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, Receiv
                 logger.LogWarning(ex, "Не удалось удалить очереди комнаты {Room}", room.Key);
             }
         }
+
+        return members.Select(m => (m.RoomId, m.UserId)).ToList();
     }
+
     private async Task<Room> LoadAsync(Guid roomId, Guid me, CancellationToken ct)
     {
         var room = await db.Rooms
@@ -218,6 +256,14 @@ public sealed class RoomManager(ChatDbContext db, IFragmentBroker broker, Receiv
 
         return room ?? throw AppException.NotFound("Комната не найдена");
     }
+
+    private static Guid PeerOf(Room room, Guid me) => room.Members.First(m => m.UserId != me).UserId;
+
+    private static string LoginOf(Room room, Guid userId) => room.Members.First(m => m.UserId == userId).User.Login;
+
+    private void Notify(
+        Guid recipientId, EventKind kind, Guid? userId = null, string? login = null, Guid? roomId = null, int keyEpoch = 0)
+        => hub.Publish(recipientId, new AppEvent(kind, time.GetUtcNow().UtcDateTime, userId, login, roomId, keyEpoch));
 
     private static void EnsureOpen(Room room)
     {

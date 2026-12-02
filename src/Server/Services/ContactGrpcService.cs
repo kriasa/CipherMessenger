@@ -6,19 +6,18 @@ using src.Server.Security;
 
 namespace src.Server.Services;
 
-/// <summary>Тонкий gRPC-слой: разбирает запрос, вызывает <see cref="ContactManager"/>, собирает ответ.</summary>
 public sealed class ContactGrpcService(ContactManager contacts) : ContactService.ContactServiceBase
 {
     public override async Task<SendContactRequestReply> SendRequest(SendContactRequestRequest request, ServerCallContext context)
     {
-        var contact = await contacts.SendRequestAsync(context.GetUserId(), request.Login ?? "", context.CancellationToken);
+        var contact = await contacts.SendRequestAsync(context.GetUserId(), context.GetLogin(), request.Login ?? "", context.CancellationToken);
         return new SendContactRequestReply { Contact = ToInfo(contact) };
     }
 
     public override async Task<RespondToContactRequestReply> RespondToRequest(RespondToContactRequestRequest request, ServerCallContext context)
     {
         var otherId = GrpcParsing.ParseGuid(request.UserId, "user_id");
-        var contact = await contacts.RespondAsync(context.GetUserId(), otherId, request.Accept, context.CancellationToken);
+        var contact = await contacts.RespondAsync(context.GetUserId(), context.GetLogin(), otherId, request.Accept, context.CancellationToken);
 
         var reply = new RespondToContactRequestReply();
         if (contact is not null) reply.Contact = ToInfo(contact);
@@ -28,7 +27,7 @@ public sealed class ContactGrpcService(ContactManager contacts) : ContactService
     public override async Task<RemoveContactReply> RemoveContact(RemoveContactRequest request, ServerCallContext context)
     {
         var otherId = GrpcParsing.ParseGuid(request.UserId, "user_id");
-        await contacts.RemoveAsync(context.GetUserId(), otherId, context.CancellationToken);
+        await contacts.RemoveAsync(context.GetUserId(), context.GetLogin(), otherId, context.CancellationToken);
         return new RemoveContactReply();
     }
 
