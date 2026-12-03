@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="src.Client.Views.LoginView">
+
+  <UserControl.Styles>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="#C62828" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel Width="360" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <TextBlock Text="Вход" FontSize="24" FontWeight="SemiBold" />
+
+    <TextBlock Text="Логин" />
+    <TextBox Text="{Binding Login}" />
+
+    <TextBlock Text="Пароль" />
+    <TextBox Text="{Binding Password}" PasswordChar="●">
+      <TextBox.KeyBindings>
+        <KeyBinding Gesture="Enter" Command="{Binding SignInCommand}" />
+      </TextBox.KeyBindings>
+    </TextBox>
+
+    <Button Content="Войти" Command="{Binding SignInCommand}"
+            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+
+    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Classes="error" />
+
+    <StackPanel Orientation="Horizontal" Spacing="12">
+      <Button Content="Регистрация" Command="{Binding GoToRegisterCommand}" />
+      <Button Content="Настройки сервера" Command="{Binding GoToServerSettingsCommand}" />
+    </StackPanel>
+  </StackPanel>
+
+</UserControl>

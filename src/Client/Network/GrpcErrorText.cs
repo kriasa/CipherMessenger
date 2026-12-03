@@ -8,9 +8,9 @@ public static class GrpcErrorText
     {
         RpcException { StatusCode: StatusCode.Unavailable } => "Сервер недоступен. Проверьте адрес и что сервер запущен.",
         RpcException { StatusCode: StatusCode.DeadlineExceeded } => "Сервер не ответил вовремя.",
-        RpcException { StatusCode: StatusCode.Unauthenticated } => "Нужно войти заново.",
         RpcException { StatusCode: StatusCode.Cancelled } => "Операция отменена.",
         RpcException { Status.Detail: { Length: > 0 } detail } => detail,
+        RpcException { StatusCode: StatusCode.Unauthenticated } => "Нужно войти заново.",
         RpcException e => $"Ошибка сервера ({e.StatusCode}).",
         OperationCanceledException => "Операция отменена.",
         _ => ex.Message

@@ -15,6 +15,7 @@
 
     <StackPanel Orientation="Horizontal" Spacing="12">
       <Button Content="Проверить соединение" Command="{Binding CheckCommand}" />
+      <Button Content="Далее" Command="{Binding ContinueCommand}" />
       <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="80" />
     </StackPanel>
 
