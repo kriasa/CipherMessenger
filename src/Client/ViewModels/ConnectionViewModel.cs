@@ -10,15 +10,15 @@ namespace src.Client.ViewModels;
 public sealed partial class ConnectionViewModel : ViewModelBase
 {
     private readonly ServerConnection _connection;
-    private readonly SettingsStore _settings;
+    private readonly AppIndexStore _index;
     private readonly NavigationService _navigation;
     private readonly SessionState _session;
 
     public ConnectionViewModel(
-        ServerConnection connection, SettingsStore settings, NavigationService navigation, SessionState session)
+        ServerConnection connection, AppIndexStore index, NavigationService navigation, SessionState session)
     {
         _connection = connection;
-        _settings = settings;
+        _index = index;
         _navigation = navigation;
         _session = session;
         _serverAddress = connection.Address;
@@ -38,6 +38,7 @@ public sealed partial class ConnectionViewModel : ViewModelBase
     private bool _isBusy;
 
     private bool CanCheck() => !IsBusy;
+
     public void ShowMessage(string message, bool isError)
     {
         StatusMessage = message;
@@ -66,7 +67,7 @@ public sealed partial class ConnectionViewModel : ViewModelBase
             var info = await _connection.Client<ServerInfoService.ServerInfoServiceClient>()
                 .GetInfoAsync(new GetInfoRequest(), deadline: DateTime.UtcNow.AddSeconds(5));
 
-            await _settings.SetAsync(ShellViewModel.ServerAddressKey, address);
+            _index.SetServerAddress(address);
 
             ShowMessage(info.DatabaseAvailable
                     ? $"Сервер доступен, версия {info.Version}. База данных на сервере работает."

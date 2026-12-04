@@ -6,31 +6,55 @@
     <Style Selector="TextBlock.error">
       <Setter Property="Foreground" Value="#C62828" />
     </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,12,0,0" />
+    </Style>
   </UserControl.Styles>
 
-  <StackPanel Width="360" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-    <TextBlock Text="Вход" FontSize="24" FontWeight="SemiBold" />
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Width="360" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,16">
+      <TextBlock Text="Вход" FontSize="24" FontWeight="SemiBold" />
 
-    <TextBlock Text="Логин" />
-    <TextBox Text="{Binding Login}" />
+      <TextBlock Classes="section" Text="Недавние аккаунты" IsVisible="{Binding HasRecent}" />
+      <ItemsControl ItemsSource="{Binding RecentAccounts}" IsVisible="{Binding HasRecent}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+              <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Login}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Status}" Opacity="0.6" FontSize="12" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="{Binding ActionText}" Command="{Binding OpenCommand}" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
 
-    <TextBlock Text="Пароль" />
-    <TextBox Text="{Binding Password}" PasswordChar="●">
-      <TextBox.KeyBindings>
-        <KeyBinding Gesture="Enter" Command="{Binding SignInCommand}" />
-      </TextBox.KeyBindings>
-    </TextBox>
+      <TextBlock Classes="section" Text="Войти с паролем" />
 
-    <Button Content="Войти" Command="{Binding SignInCommand}"
-            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+      <TextBlock Text="Логин" />
+      <TextBox Text="{Binding Login}" />
 
-    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Classes="error" />
+      <TextBlock Text="Пароль" />
+      <TextBox Text="{Binding Password}" PasswordChar="●">
+        <TextBox.KeyBindings>
+          <KeyBinding Gesture="Enter" Command="{Binding SignInCommand}" />
+        </TextBox.KeyBindings>
+      </TextBox>
 
-    <StackPanel Orientation="Horizontal" Spacing="12">
-      <Button Content="Регистрация" Command="{Binding GoToRegisterCommand}" />
-      <Button Content="Настройки сервера" Command="{Binding GoToServerSettingsCommand}" />
+      <Button Content="Войти" Command="{Binding SignInCommand}"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+
+      <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Classes="error" />
+
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Button Content="Регистрация" Command="{Binding GoToRegisterCommand}" />
+        <Button Content="Настройки сервера" Command="{Binding GoToServerSettingsCommand}" />
+      </StackPanel>
     </StackPanel>
-  </StackPanel>
+  </ScrollViewer>
 
 </UserControl>

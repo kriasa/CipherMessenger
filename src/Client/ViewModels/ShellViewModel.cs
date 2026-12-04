@@ -8,25 +8,27 @@ namespace src.Client.ViewModels;
 
 public sealed partial class ShellViewModel : ViewModelBase
 {
-    public const string ServerAddressKey = "server_address";
-
-    private readonly SettingsStore _settings;
+    private readonly AppIndexStore _index;
     private readonly ServerConnection _connection;
     private readonly SessionState _session;
-    private readonly AccountService _auth;
+    private readonly AccountService _account;
+    private readonly EventStreamService _events;
 
     public ShellViewModel(
-        NavigationService navigation, SettingsStore settings, ServerConnection connection,
-        SessionState session, AccountService auth)
+        NavigationService navigation, AppIndexStore index, ServerConnection connection,
+        SessionState session, AccountService account, EventStreamService events)
     {
         Navigation = navigation;
-        _settings = settings;
+        _index = index;
         _connection = connection;
         _session = session;
-        _auth = auth;
+        _account = account;
+        _events = events;
 
         _connection.Changed += UpdateStatus;
         _session.Changed += UpdateStatus;
+        _events.ConnectionChanged += UpdateStatus;
+        _events.SessionExpired += OnSessionExpired;
         UpdateStatus();
     }
 
@@ -34,11 +36,12 @@ public sealed partial class ShellViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _statusText = "";
+
     public async Task InitializeAsync()
     {
         try
         {
-            var saved = await _settings.GetAsync(ServerAddressKey);
+            var saved = _index.GetServerAddress();
             if (saved is not null && ServerConnection.TryNormalize(saved, out var address))
                 _connection.Reconfigure(address);
         }
@@ -47,8 +50,8 @@ public sealed partial class ShellViewModel : ViewModelBase
         }
 
         var restore = RestoreResult.NoSession;
-        try { restore = await _auth.TryRestoreAsync(); }
-        catch (Exception) {}
+        try { restore = await _account.TryRestoreAsync(); }
+        catch (Exception) { }
 
         switch (restore)
         {
@@ -66,7 +69,18 @@ public sealed partial class ShellViewModel : ViewModelBase
         }
     }
 
-    private void UpdateStatus() => StatusText = _session.IsAuthenticated
-        ? $"Сервер: {_connection.Address}   |   Вы: {_session.Login}"
-        : $"Сервер: {_connection.Address}";
+    private async void OnSessionExpired()
+    {
+        try { await _account.ExpireLocalAsync(); }
+        catch (Exception) { }
+
+        Navigation.NavigateTo<LoginViewModel>().ShowError("Сессия истекла. Войдите снова.");
+    }
+
+    private void UpdateStatus()
+    {
+        StatusText = _session.IsAuthenticated
+            ? $"Сервер: {_connection.Address}   |   Вы: {_session.Login}   |   Связь: {(_events.IsConnected ? "есть" : "нет")}"
+            : $"Сервер: {_connection.Address}";
+    }
 }

@@ -1,4 +1,5 @@
 using Grpc.Core;
+using src.Client.Data;
 using src.Client.Network;
 using src.Contracts;
 
@@ -6,20 +7,19 @@ namespace src.Client.Services;
 
 public enum RestoreResult
 {
-    /// <summary>Сохранённой сессии нет или она недействительна — нужен вход.</summary>
     NoSession,
-    /// <summary>Сессия восстановлена и подтверждена сервером.</summary>
     Restored,
-    /// <summary>Сервер не ответил: сессия сохранена и будет проверена позже.</summary>
-    ServerUnavailable
+    ServerUnavailable,
+    InUse
 }
 
-/// <summary>Регистрация, вход, выход и восстановление сессии. (Имя не AuthService: оно занято сгенерированным классом из proto.)</summary>
-public sealed class AccountService(ServerConnection connection, SessionState session, SessionStore store)
+public sealed record RecentAccount(Guid UserId, string Login, bool HasSession, bool InUse);
+
+public sealed class AccountService(
+    ServerConnection connection, SessionState session, SessionStore store, AccountStorage storage, AppIndexStore index)
 {
     private static DateTime Deadline => DateTime.UtcNow.AddSeconds(10);
 
-    /// <summary>Создаёт аккаунт и сразу входит под ним.</summary>
     public async Task RegisterAsync(string login, string password, CancellationToken ct = default)
     {
         await connection.Client<AuthService.AuthServiceClient>().RegisterAsync(
@@ -30,63 +30,140 @@ public sealed class AccountService(ServerConnection connection, SessionState ses
 
     public async Task LoginAsync(string login, string password, CancellationToken ct = default)
     {
+        var known = index.AccountsFor(connection.Address)
+            .FirstOrDefault(a => string.Equals(a.Login, login, StringComparison.OrdinalIgnoreCase));
+        if (known is not null && storage.IsOpenInAnotherWindow(known.UserId))
+            throw new AccountInUseException();
+
         var reply = await connection.Client<AuthService.AuthServiceClient>().LoginAsync(
             new LoginRequest { Login = login, Password = password }, deadline: Deadline, cancellationToken: ct);
 
         var userId = Guid.Parse(reply.UserId);
         var expires = reply.ExpiresAtUtc.ToDateTime();
 
-        session.Set(reply.Token, userId, reply.Login);
-        await store.SaveAsync(new StoredSession(reply.Token, userId, reply.Login, expires));
+        if (!storage.TryOpen(userId))
+        {
+            await TryLogoutOnServerAsync(reply.Token);
+            throw new AccountInUseException();
+        }
+
+        try
+        {
+            session.Set(reply.Token, userId, reply.Login);
+            await store.SaveAsync(new StoredSession(reply.Token, userId, reply.Login, expires));
+            index.RecordLogin(userId, reply.Login, connection.Address);
+        }
+        catch
+        {
+            session.Clear();
+            storage.Close();
+            throw;
+        }
     }
 
-    /// <summary>Завершает сессию. Если сервер недоступен, локально выходим всё равно.</summary>
     public async Task LogoutAsync()
     {
-        try
-        {
-            await connection.Client<AuthService.AuthServiceClient>().LogoutAsync(
-                new LogoutRequest(), deadline: DateTime.UtcNow.AddSeconds(3));
-        }
-        catch (RpcException)
-        {
-            // Токен всё равно истечёт на сервере сам.
-        }
+        var userId = session.UserId;
+
+        await TryLogoutOnServerAsync(session.Token);
 
         session.Clear();
-        await store.ClearAsync();
+        await ForgetSessionAsync(userId);
     }
 
-    /// <summary>Пробует продолжить прежнюю сессию при запуске приложения.</summary>
+    public async Task ExpireLocalAsync()
+    {
+        var userId = session.UserId;
+
+        session.Clear();
+        await ForgetSessionAsync(userId);
+    }
+
     public async Task<RestoreResult> TryRestoreAsync()
     {
-        var saved = await store.LoadAsync();
-        if (saved is null) return RestoreResult.NoSession;
+        var last = index.AccountsFor(connection.Address).FirstOrDefault();
+        if (last is null || !last.HasSession) return RestoreResult.NoSession;
 
-        if (saved.ExpiresAtUtc <= DateTime.UtcNow)
-        {
-            await store.ClearAsync();
-            return RestoreResult.NoSession;
-        }
+        var result = await ResumeAsync(last.UserId);
+        return result is RestoreResult.Restored or RestoreResult.ServerUnavailable
+            ? result
+            : RestoreResult.NoSession;
+    }
 
-        session.Set(saved.Token, saved.UserId, saved.Login);
+    public async Task<RestoreResult> ResumeAsync(Guid userId)
+    {
+        if (!storage.TryOpen(userId)) return RestoreResult.InUse;
+
+        var keepOpen = false;
         try
         {
-            // Дешёвый авторизованный вызов: сервер подтверждает, что токен ещё действует.
-            await connection.Client<ContactService.ContactServiceClient>().ListContactsAsync(
-                new ListContactsRequest(), deadline: DateTime.UtcNow.AddSeconds(5));
-            return RestoreResult.Restored;
+            var saved = await store.LoadAsync();
+            if (saved is null || saved.UserId != userId || saved.ExpiresAtUtc <= DateTime.UtcNow)
+            {
+                await store.ClearAsync();
+                index.MarkSessionEnded(userId);
+                return RestoreResult.NoSession;
+            }
+
+            session.Set(saved.Token, saved.UserId, saved.Login);
+            try
+            {
+                await connection.Client<ContactService.ContactServiceClient>().ListContactsAsync(
+                    new ListContactsRequest(), deadline: DateTime.UtcNow.AddSeconds(5));
+
+                index.Touch(userId);
+                keepOpen = true;
+                return RestoreResult.Restored;
+            }
+            catch (RpcException ex) when (ex.StatusCode == StatusCode.Unauthenticated)
+            {
+                session.Clear();
+                await store.ClearAsync();
+                index.MarkSessionEnded(userId);
+                return RestoreResult.NoSession;
+            }
+            catch (RpcException)
+            {
+                session.Clear();
+                return RestoreResult.ServerUnavailable;
+            }
         }
-        catch (RpcException ex) when (ex.StatusCode == StatusCode.Unauthenticated)
+        finally
         {
-            session.Clear();
-            await store.ClearAsync();
-            return RestoreResult.NoSession;
+            if (!keepOpen) storage.Close();
+        }
+    }
+
+    public IReadOnlyList<RecentAccount> GetRecentAccounts()
+        => index.AccountsFor(connection.Address)
+            .Select(a => new RecentAccount(a.UserId, a.Login, a.HasSession, storage.IsOpenInAnotherWindow(a.UserId)))
+            .ToList();
+
+    private async Task ForgetSessionAsync(Guid? userId)
+    {
+        try
+        {
+            if (storage.IsOpen) await store.ClearAsync();
+            if (userId is { } id) index.MarkSessionEnded(id);
+        }
+        finally
+        {
+            storage.Close();
+        }
+    }
+
+    private async Task TryLogoutOnServerAsync(string? token)
+    {
+        if (token is null) return;
+
+        try
+        {
+            var headers = new Metadata { { "authorization", $"Bearer {token}" } };
+            await connection.Client<AuthService.AuthServiceClient>().LogoutAsync(
+                new LogoutRequest(), headers: headers, deadline: DateTime.UtcNow.AddSeconds(3));
         }
         catch (RpcException)
         {
-            session.Clear();
-            return RestoreResult.ServerUnavailable;
         }
     }
 }

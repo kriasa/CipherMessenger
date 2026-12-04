@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Microsoft.Extensions.DependencyInjection;
-using src.Client.Data;
 using src.Client.Infrastructure;
 using src.Client.ViewModels;
 using src.Client.Views;
@@ -22,8 +21,6 @@ public sealed class App : Application
             var collection = new ServiceCollection();
             collection.AddClientServices();
             _services = collection.BuildServiceProvider();
-
-            _services.GetRequiredService<ClientDatabase>().EnsureCreated();
 
             var shell = _services.GetRequiredService<ShellViewModel>();
             desktop.MainWindow = new MainWindow { DataContext = shell };

@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using src.Client.Data;
 using src.Client.Navigation;
@@ -12,14 +11,16 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddClientServices(this IServiceCollection services)
     {
-        services.AddDbContextFactory<ClientDbContext>(o => o.UseSqlite($"Data Source={ClientPaths.DatabaseFile}"));
-        services.AddSingleton<ClientDatabase>();
+        services.AddSingleton<AppIndexStore>();
+        services.AddSingleton<AccountStorage>();
         services.AddSingleton<SettingsStore>();
 
         services.AddSingleton<SessionState>();
         services.AddSingleton<ServerConnection>();
         services.AddSingleton<SessionStore>();
         services.AddSingleton<AccountService>();
+        services.AddSingleton<EventStreamService>();
+        services.AddSingleton<ContactBook>();
 
         services.AddSingleton<NavigationService>();
         services.AddSingleton<ShellViewModel>();
