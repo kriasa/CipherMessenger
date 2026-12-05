@@ -19,5 +19,8 @@ public sealed partial class ContactRowViewModel(ContactInfo info, MainViewModel 
     private Task DeclineAsync() => owner.RespondAsync(UserId, accept: false);
 
     [RelayCommand]
+    private void CreateRoom() => owner.StartCreateRoom(UserId, Login);
+
+    [RelayCommand]
     private Task RemoveAsync() => owner.RemoveAsync(UserId);
 }

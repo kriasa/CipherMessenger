@@ -22,8 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Contracts\Contracts.csproj" />
-    <!-- Библиотека шифров подключается в части с обменом ключами:
-    <ProjectReference Include="..\Crypto\Crypto.csproj" /> -->
+    <ProjectReference Include="..\Crypto\Crypto.csproj" />
   </ItemGroup>
 
 </Project>

@@ -15,19 +15,23 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly NavigationService _navigation;
     private readonly ContactBook _contacts;
     private readonly EventStreamService _events;
+    private readonly RoomBook _rooms;
+    private readonly KeyExchangeService _keys;
 
     private bool _refreshing;
     private bool _refreshAgain;
 
     public MainViewModel(
         SessionState session, AccountService account, NavigationService navigation,
-        ContactBook contacts, EventStreamService events)
+        ContactBook contacts, EventStreamService events, RoomBook rooms, KeyExchangeService keys)
     {
         _session = session;
         _account = account;
         _navigation = navigation;
         _contacts = contacts;
         _events = events;
+        _rooms = rooms;
+        _keys = keys;
 
         _isOnline = events.IsConnected;
         events.EventReceived += OnEvent;
@@ -41,10 +45,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableCollection<ContactRowViewModel> Incoming { get; } = [];
     public ObservableCollection<ContactRowViewModel> Accepted { get; } = [];
     public ObservableCollection<ContactRowViewModel> Outgoing { get; } = [];
+    public ObservableCollection<RoomRowViewModel> Rooms { get; } = [];
 
     [ObservableProperty] private bool _hasIncoming;
     [ObservableProperty] private bool _hasAccepted;
     [ObservableProperty] private bool _hasOutgoing;
+    [ObservableProperty] private bool _hasRooms;
 
     [ObservableProperty] private bool _isOnline;
 
@@ -87,11 +93,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    internal async Task RespondAsync(Guid userId, bool accept)
-        => await RunAsync(() => _contacts.RespondAsync(userId, accept));
+    internal async Task RespondAsync(Guid userId, bool accept) => await RunAsync(() => _contacts.RespondAsync(userId, accept));
 
-    internal async Task RemoveAsync(Guid userId)
-        => await RunAsync(() => _contacts.RemoveAsync(userId));
+    internal async Task RemoveAsync(Guid userId) => await RunAsync(() => _contacts.RemoveAsync(userId));
 
     private async Task RunAsync(Func<Task> action)
     {
@@ -107,6 +111,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             await RefreshAsync();
         }
     }
+
+    internal void StartCreateRoom(Guid peerId, string peerLogin) => _navigation.NavigateWith<CreateRoomViewModel>(peerId, peerLogin);
+
+    internal void OpenRoom(Guid roomId) => _navigation.NavigateWith<RoomViewModel>(roomId);
+
+    internal async Task CloseRoomAsync(Guid roomId)
+        => await RunAsync(async () =>
+        {
+            await _rooms.CloseAsync(roomId);
+            _keys.Forget(roomId);
+        });
 
     [RelayCommand]
     private async Task LogoutAsync()
@@ -129,6 +144,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             {
                 _refreshAgain = false;
                 Apply(await _contacts.ListAsync());
+                ApplyRooms(await _rooms.ListAsync());
             } while (_refreshAgain);
         }
         catch (Exception ex)
@@ -150,6 +166,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         HasIncoming = Incoming.Count > 0;
         HasAccepted = Accepted.Count > 0;
         HasOutgoing = Outgoing.Count > 0;
+    }
+
+    private void ApplyRooms(IReadOnlyList<RoomInfo> list)
+    {
+        Rooms.Clear();
+        foreach (var room in list.Where(r => r.State == RoomState.Open))
+            Rooms.Add(new RoomRowViewModel(room, this));
+
+        HasRooms = Rooms.Count > 0;
     }
 
     private void Fill(ObservableCollection<ContactRowViewModel> target, IEnumerable<ContactInfo> source)
@@ -180,6 +205,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 break;
             case EventType.ContactRemoved:
                 Notify($"{e.Login} удалил(а) вас из контактов.");
+                break;
+            case EventType.RoomCreated:
+                Notify($"{e.Login} создал(а) с вами секретный чат.");
+                break;
+            case EventType.RoomClosed:
+                if (Guid.TryParse(e.RoomId, out var closedRoom)) _keys.Forget(closedRoom);
+                Notify("Секретный чат закрыт.");
+                break;
+            case EventType.PeerJoined:
+            case EventType.PeerLeft:
+                _ = RefreshAsync();
                 break;
         }
     }

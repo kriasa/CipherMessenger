@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="src.Client.Views.CreateRoomView">
+
+  <UserControl.Styles>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="#C62828" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Width="420" Spacing="8" HorizontalAlignment="Center" Margin="0,16">
+      <TextBlock Text="Новый секретный чат" FontSize="24" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding PeerLogin, StringFormat='С пользователем {0}'}" Opacity="0.7" />
+
+      <TextBlock Text="Алгоритм" Margin="0,8,0,0" />
+      <ComboBox ItemsSource="{Binding Algorithms}" SelectedItem="{Binding SelectedAlgorithm}"
+                HorizontalAlignment="Stretch" />
+
+      <StackPanel Spacing="8" IsVisible="{Binding IsRc5}">
+        <TextBlock Text="Размер слова (w)" />
+        <ComboBox ItemsSource="{Binding WordSizes}" SelectedItem="{Binding SelectedWordSize}"
+                  HorizontalAlignment="Stretch" />
+        <TextBlock Text="Число раундов (r, 1–255)" />
+        <TextBox Text="{Binding RoundsText}" />
+        <TextBlock Text="Длина ключа (b, байт, 1–255)" />
+        <TextBox Text="{Binding Rc5KeySizeText}" />
+      </StackPanel>
+
+      <StackPanel Spacing="8" IsVisible="{Binding IsTwofish}">
+        <TextBlock Text="Длина ключа" />
+        <ComboBox ItemsSource="{Binding TwofishKeySizes}" SelectedItem="{Binding SelectedTwofishKeySize}"
+                  HorizontalAlignment="Stretch" />
+      </StackPanel>
+
+      <TextBlock Text="Режим шифрования" />
+      <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" HorizontalAlignment="Stretch" />
+
+      <TextBlock Text="Набивка" />
+      <ComboBox ItemsSource="{Binding Paddings}" SelectedItem="{Binding SelectedPadding}"
+                HorizontalAlignment="Stretch" />
+
+      <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+        <Button Content="Создать" Command="{Binding CreateCommand}" />
+        <Button Content="Назад" Command="{Binding BackCommand}" />
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="100" />
+      </StackPanel>
+
+      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding IsError}" />
+    </StackPanel>
+  </ScrollViewer>
+
+</UserControl>

@@ -17,4 +17,12 @@ public sealed partial class NavigationService(IServiceProvider services) : Obser
         (previous as IDisposable)?.Dispose();
         return page;
     }
+    public TViewModel NavigateWith<TViewModel>(params object[] arguments) where TViewModel : ViewModelBase
+    {
+        var previous = CurrentPage;
+        var page = ActivatorUtilities.CreateInstance<TViewModel>(services, arguments);
+        CurrentPage = page;
+        (previous as IDisposable)?.Dispose();
+        return page;
+    }
 }

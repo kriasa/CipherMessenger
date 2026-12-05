@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="src.Client.Views.RoomView">
+
+  <UserControl.Styles>
+    <Style Selector="TextBlock.error">
+      <Setter Property="Foreground" Value="#C62828" />
+    </Style>
+    <Style Selector="TextBlock.ok">
+      <Setter Property="Foreground" Value="#2E7D32" />
+    </Style>
+    <Style Selector="TextBlock.problem">
+      <Setter Property="Foreground" Value="#E65100" />
+    </Style>
+  </UserControl.Styles>
+
+  <StackPanel Width="520" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
+    <TextBlock Text="{Binding CipherText}" Opacity="0.7" />
+    <TextBlock Text="{Binding PeerText}" />
+
+    <TextBlock Text="{Binding KeyText}" TextWrapping="Wrap"
+               Classes.ok="{Binding IsKeyReady}" Classes.problem="{Binding IsKeyProblem}" />
+
+    <TextBlock Text="Обмен сообщениями появится в следующей части." Opacity="0.6" />
+
+    <StackPanel Orientation="Horizontal" Spacing="12">
+      <Button Content="Обновить ключ" Command="{Binding RestartKeyCommand}" />
+      <Button Content="Закрыть чат" Command="{Binding CloseRoomCommand}" />
+      <Button Content="Назад" Command="{Binding BackCommand}" />
+    </StackPanel>
+
+    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding IsError}" />
+  </StackPanel>
+
+</UserControl>

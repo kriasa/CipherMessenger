@@ -55,18 +55,36 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
 
+        <TextBlock Classes="section" Text="Чаты" IsVisible="{Binding HasRooms}" />
+        <ItemsControl ItemsSource="{Binding Rooms}" IsVisible="{Binding HasRooms}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding PeerLogin}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Cipher}" Opacity="0.7" FontSize="12" />
+                  <TextBlock Text="{Binding Status}" Opacity="0.6" FontSize="12" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Открыть" Command="{Binding OpenCommand}" Margin="0,0,8,0" />
+                <Button Grid.Column="2" Content="Закрыть" Command="{Binding CloseCommand}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
         <TextBlock Classes="section" Text="Контакты" />
         <TextBlock Text="Пока нет контактов. Отправьте запрос по логину." Opacity="0.6"
                    IsVisible="{Binding !HasAccepted}" />
         <ItemsControl ItemsSource="{Binding Accepted}" IsVisible="{Binding HasAccepted}">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+              <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Login}" FontWeight="SemiBold" />
                   <TextBlock Text="{Binding Since}" Opacity="0.6" FontSize="12" />
                 </StackPanel>
-                <Button Grid.Column="1" Content="Удалить" Command="{Binding RemoveCommand}" />
+                <Button Grid.Column="1" Content="Создать чат" Command="{Binding CreateRoomCommand}" Margin="0,0,8,0" />
+                <Button Grid.Column="2" Content="Удалить" Command="{Binding RemoveCommand}" />
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

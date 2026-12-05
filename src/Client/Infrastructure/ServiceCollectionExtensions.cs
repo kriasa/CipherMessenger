@@ -21,6 +21,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AccountService>();
         services.AddSingleton<EventStreamService>();
         services.AddSingleton<ContactBook>();
+        services.AddSingleton<RoomBook>();
+        services.AddSingleton<KeyExchangeService>();
 
         services.AddSingleton<NavigationService>();
         services.AddSingleton<ShellViewModel>();
