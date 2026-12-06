@@ -12,25 +12,71 @@
     <Style Selector="TextBlock.problem">
       <Setter Property="Foreground" Value="#E65100" />
     </Style>
+
+    <Style Selector="Border.bubble">
+      <Setter Property="Background" Value="#33808080" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="Margin" Value="0,3" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="MaxWidth" Value="480" />
+    </Style>
+    <Style Selector="Border.bubble.mine">
+      <Setter Property="Background" Value="#334A90E2" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Border.bubble.system">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
   </UserControl.Styles>
 
-  <StackPanel Width="520" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-    <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" />
-    <TextBlock Text="{Binding CipherText}" Opacity="0.7" />
-    <TextBlock Text="{Binding PeerText}" />
+  <DockPanel Margin="16">
 
-    <TextBlock Text="{Binding KeyText}" TextWrapping="Wrap"
-               Classes.ok="{Binding IsKeyReady}" Classes.problem="{Binding IsKeyProblem}" />
-
-    <TextBlock Text="Обмен сообщениями появится в следующей части." Opacity="0.6" />
-
-    <StackPanel Orientation="Horizontal" Spacing="12">
-      <Button Content="Обновить ключ" Command="{Binding RestartKeyCommand}" />
-      <Button Content="Закрыть чат" Command="{Binding CloseRoomCommand}" />
-      <Button Content="Назад" Command="{Binding BackCommand}" />
+    <StackPanel DockPanel.Dock="Top" Spacing="4">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="22" FontWeight="SemiBold"
+                   VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Content="Обновить ключ" Command="{Binding RestartKeyCommand}" />
+          <Button Content="Закрыть чат" Command="{Binding CloseRoomCommand}" />
+          <Button Content="Назад" Command="{Binding BackCommand}" />
+        </StackPanel>
+      </Grid>
+      <TextBlock Text="{Binding CipherText}" Opacity="0.7" FontSize="12" />
+      <TextBlock Text="{Binding PeerText}" FontSize="12" />
+      <TextBlock Text="{Binding KeyText}" TextWrapping="Wrap" FontSize="12"
+                 Classes.ok="{Binding IsKeyReady}" Classes.problem="{Binding IsKeyProblem}" />
+      <TextBlock Text="{Binding LinkText}" Foreground="#E65100" FontSize="12" />
+      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding IsError}" />
     </StackPanel>
 
-    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding IsError}" />
-  </StackPanel>
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+      <TextBox Grid.Column="0" Text="{Binding Draft}" Watermark="Сообщение" MaxLength="20000">
+        <TextBox.KeyBindings>
+          <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />
+        </TextBox.KeyBindings>
+      </TextBox>
+      <Button Grid.Column="1" Content="Отправить" Command="{Binding SendCommand}" Margin="8,0,0,0" />
+    </Grid>
+
+    <Border BorderThickness="0,1" BorderBrush="#33808080" Margin="0,8">
+      <ScrollViewer x:Name="MessagesScroll" VerticalScrollBarVisibility="Auto">
+        <ItemsControl ItemsSource="{Binding Messages}" Margin="0,4">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Classes="bubble" Classes.mine="{Binding IsMine}" Classes.system="{Binding IsSystem}">
+                <StackPanel>
+                  <TextBlock Text="{Binding Header}" Opacity="0.6" FontSize="11" IsVisible="{Binding !IsSystem}" />
+                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
+
+  </DockPanel>
 
 </UserControl>

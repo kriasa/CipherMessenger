@@ -14,6 +14,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AppIndexStore>();
         services.AddSingleton<AccountStorage>();
         services.AddSingleton<SettingsStore>();
+        services.AddSingleton<ChatHistory>();
 
         services.AddSingleton<SessionState>();
         services.AddSingleton<ServerConnection>();
@@ -23,6 +24,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ContactBook>();
         services.AddSingleton<RoomBook>();
         services.AddSingleton<KeyExchangeService>();
+        services.AddSingleton<FragmentTransport>();
+        services.AddSingleton<ConversationFactory>();
 
         services.AddSingleton<NavigationService>();
         services.AddSingleton<ShellViewModel>();

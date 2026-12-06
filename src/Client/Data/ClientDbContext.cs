@@ -6,6 +6,8 @@ public sealed class ClientDbContext(DbContextOptions<ClientDbContext> options) :
 {
     public DbSet<AppSetting> Settings => Set<AppSetting>();
 
+    public DbSet<StoredMessage> Messages => Set<StoredMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppSetting>(e =>
@@ -13,6 +15,13 @@ public sealed class ClientDbContext(DbContextOptions<ClientDbContext> options) :
             e.ToTable("settings");
             e.HasKey(x => x.Key);
             e.Property(x => x.Key).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<StoredMessage>(e =>
+        {
+            e.ToTable("messages");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.RoomId, x.SentAtUtc });
         });
     }
 }

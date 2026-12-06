@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using src.Client.Navigation;
@@ -14,35 +15,55 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
     private readonly KeyExchangeService _keys;
     private readonly EventStreamService _events;
     private readonly NavigationService _navigation;
+    private readonly ConversationFactory _conversations;
     private readonly CancellationTokenSource _cts = new();
 
+    private RoomConversation? _conversation;
+    private uint _epoch;
     private bool _refreshing;
     private bool _refreshAgain;
 
     public RoomViewModel(
-        Guid roomId, RoomBook rooms, KeyExchangeService keys, EventStreamService events, NavigationService navigation)
+        Guid roomId, RoomBook rooms, KeyExchangeService keys, EventStreamService events,
+        NavigationService navigation, ConversationFactory conversations)
     {
         _roomId = roomId;
         _rooms = rooms;
         _keys = keys;
         _events = events;
         _navigation = navigation;
+        _conversations = conversations;
 
         _events.EventReceived += OnEvent;
         _ = InitializeAsync();
     }
 
+    public ObservableCollection<ChatMessageViewModel> Messages { get; } = [];
+
     [ObservableProperty] private string _title = "Комната";
     [ObservableProperty] private string _cipherText = "";
     [ObservableProperty] private string _peerText = "";
     [ObservableProperty] private string _keyText = "Подключение…";
-    [ObservableProperty] private bool _isKeyReady;
+    [ObservableProperty] private string _linkText = "";
     [ObservableProperty] private bool _isKeyProblem;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private bool _isKeyReady;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RestartKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(CloseRoomCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     private bool _isClosed;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private string _draft = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private bool _isSending;
 
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private bool _isError;
@@ -51,7 +72,25 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
     {
         try
         {
-            await _rooms.JoinAsync(_roomId, _cts.Token);
+            var room = await _rooms.JoinAsync(_roomId, _cts.Token);
+            ShowRoom(room);
+
+            var conversation = _conversations.Create(_roomId, room.Cipher);
+            if (_cts.IsCancellationRequested)
+            {
+                conversation.Dispose();
+                return;
+            }
+
+            conversation.MessageAdded += OnMessageAdded;
+            conversation.LinkChanged += OnLinkChanged;
+            conversation.Closed += OnConversationClosed;
+            _conversation = conversation;
+
+            foreach (var old in await conversation.LoadHistoryAsync(_cts.Token))
+                Messages.Add(new ChatMessageViewModel(old));
+
+            conversation.Start();
             await RefreshAsync();
         }
         catch (Exception ex)
@@ -80,6 +119,9 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
                 var result = await _keys.SyncAsync(room, _cts.Token);
                 ShowRoom(result.Room);
                 ShowKey(result);
+
+                if (result.IsReady && _conversation is not null)
+                    await _conversation.NotifyKeyReadyAsync(result.Room.KeyEpoch);
             } while (_refreshAgain && !_cts.IsCancellationRequested);
         }
         catch (Exception ex)
@@ -98,6 +140,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         CipherText = CipherDescription.Describe(room.Cipher);
         PeerText = room.Peer.Connected ? "Собеседник в сети" : "Собеседник не в комнате";
         IsClosed = room.State != RoomState.Open;
+        _epoch = room.KeyEpoch;
     }
 
     private void ShowKey(KeySyncResult result)
@@ -105,6 +148,22 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         KeyText = result.Text;
         IsKeyReady = result.IsReady;
         IsKeyProblem = result.Status is KeyStatus.Lost or KeyStatus.Invalid;
+    }
+
+    private void OnMessageAdded(ChatMessage message) => Messages.Add(new ChatMessageViewModel(message));
+
+    private void OnLinkChanged(bool connected)
+        => LinkText = connected ? "" : "Нет связи с сервером, переподключение…";
+
+    private void OnConversationClosed(string reason) => MarkClosed(reason);
+
+    private void MarkClosed(string reason)
+    {
+        _keys.Forget(_roomId);
+        IsClosed = true;
+        IsKeyReady = false;
+        KeyText = "Комната закрыта.";
+        Show(reason, isError: false);
     }
 
     private void OnEvent(ServerEvent e)
@@ -120,11 +179,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         switch (e.Type)
         {
             case EventType.RoomClosed:
-                _keys.Forget(_roomId);
-                IsClosed = true;
-                IsKeyReady = false;
-                KeyText = "Комната закрыта.";
-                Show("Собеседник закрыл комнату.", isError: false);
+                MarkClosed("Собеседник закрыл комнату.");
                 break;
             case EventType.PeerJoined:
             case EventType.PeerLeft:
@@ -132,6 +187,30 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
             case EventType.KeyExchangeRestarted:
                 _ = RefreshAsync();
                 break;
+        }
+    }
+
+    private bool CanSend() => IsKeyReady && !IsClosed && !IsSending && !string.IsNullOrWhiteSpace(Draft);
+
+    [RelayCommand(CanExecute = nameof(CanSend))]
+    private async Task SendAsync()
+    {
+        if (_conversation is null) return;
+
+        IsSending = true;
+        try
+        {
+            await _conversation.SendTextAsync(_epoch, Draft.Trim());
+            Draft = "";
+            Message = "";
+        }
+        catch (Exception ex)
+        {
+            Show(GrpcErrorText.Describe(ex), isError: true);
+        }
+        finally
+        {
+            IsSending = false;
         }
     }
 
@@ -180,6 +259,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
     {
         _events.EventReceived -= OnEvent;
         _cts.Cancel();
+        _conversation?.Dispose();
 
         if (!IsClosed) _ = LeaveQuietlyAsync(_rooms, _roomId);
     }

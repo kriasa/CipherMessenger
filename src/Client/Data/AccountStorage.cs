@@ -41,7 +41,11 @@ public sealed class AccountStorage : IDisposable
                     .UseSqlite($"Data Source={Path.Combine(directory, "client.db")}")
                     .Options;
 
-                using (var db = new ClientDbContext(options)) db.Database.EnsureCreated();
+                using (var db = new ClientDbContext(options))
+                {
+                    db.Database.EnsureCreated();
+                    EnsureNewerTables(db);
+                }
 
                 _lock = gate;
                 _options = options;
@@ -54,6 +58,23 @@ public sealed class AccountStorage : IDisposable
                 throw;
             }
         }
+    }
+
+    private static void EnsureNewerTables(ClientDbContext db)
+    {
+        db.Database.ExecuteSqlRaw(
+            """
+            CREATE TABLE IF NOT EXISTS "messages" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_messages" PRIMARY KEY,
+                "RoomId" TEXT NOT NULL,
+                "IsMine" INTEGER NOT NULL,
+                "SenderLogin" TEXT NOT NULL,
+                "SentAtUtc" TEXT NOT NULL,
+                "Text" TEXT NOT NULL
+            )
+            """);
+        db.Database.ExecuteSqlRaw(
+            """CREATE INDEX IF NOT EXISTS "IX_messages_RoomId_SentAtUtc" ON "messages" ("RoomId", "SentAtUtc")""");
     }
 
     public void Close()

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using src.Client.Data;
 using src.Client.Navigation;
 using src.Client.Network;
 using src.Client.Services;
@@ -17,13 +18,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly EventStreamService _events;
     private readonly RoomBook _rooms;
     private readonly KeyExchangeService _keys;
+    private readonly ChatHistory _history;
 
     private bool _refreshing;
     private bool _refreshAgain;
 
     public MainViewModel(
         SessionState session, AccountService account, NavigationService navigation,
-        ContactBook contacts, EventStreamService events, RoomBook rooms, KeyExchangeService keys)
+        ContactBook contacts, EventStreamService events, RoomBook rooms, KeyExchangeService keys, ChatHistory history)
     {
         _session = session;
         _account = account;
@@ -32,11 +34,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _events = events;
         _rooms = rooms;
         _keys = keys;
+        _history = history;
 
         _isOnline = events.IsConnected;
         events.EventReceived += OnEvent;
         events.ConnectionChanged += OnConnectionChanged;
-
         _ = RefreshAsync();
     }
 
@@ -93,9 +95,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    internal async Task RespondAsync(Guid userId, bool accept) => await RunAsync(() => _contacts.RespondAsync(userId, accept));
+    internal async Task RespondAsync(Guid userId, bool accept)
+        => await RunAsync(() => _contacts.RespondAsync(userId, accept));
 
-    internal async Task RemoveAsync(Guid userId) => await RunAsync(() => _contacts.RemoveAsync(userId));
+    internal async Task RemoveAsync(Guid userId)
+        => await RunAsync(() => _contacts.RemoveAsync(userId));
 
     private async Task RunAsync(Func<Task> action)
     {
@@ -112,9 +116,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    internal void StartCreateRoom(Guid peerId, string peerLogin) => _navigation.NavigateWith<CreateRoomViewModel>(peerId, peerLogin);
+    internal void StartCreateRoom(Guid peerId, string peerLogin)
+        => _navigation.NavigateWith<CreateRoomViewModel>(peerId, peerLogin);
 
-    internal void OpenRoom(Guid roomId) => _navigation.NavigateWith<RoomViewModel>(roomId);
+    internal void OpenRoom(Guid roomId)
+        => _navigation.NavigateWith<RoomViewModel>(roomId);
 
     internal async Task CloseRoomAsync(Guid roomId)
         => await RunAsync(async () =>
@@ -145,6 +151,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 _refreshAgain = false;
                 Apply(await _contacts.ListAsync());
                 ApplyRooms(await _rooms.ListAsync());
+                await PruneHistoryAsync();
             } while (_refreshAgain);
         }
         catch (Exception ex)
@@ -166,6 +173,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         HasIncoming = Incoming.Count > 0;
         HasAccepted = Accepted.Count > 0;
         HasOutgoing = Outgoing.Count > 0;
+    }
+    private async Task PruneHistoryAsync()
+    {
+        try { await _history.PruneAsync(Rooms.Select(r => r.RoomId).ToList()); }
+        catch (Exception) { }
     }
 
     private void ApplyRooms(IReadOnlyList<RoomInfo> list)
