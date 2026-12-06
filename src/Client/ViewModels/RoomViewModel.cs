@@ -208,15 +208,30 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         if (_conversation is null) return;
 
         IsSending = true;
+
+        var text = Draft;
+        var parts = RoomConversation.SplitText(text);
+        var sentChars = 0;
+
         try
         {
-            await _conversation.SendTextAsync(_epoch, Draft);
+            for (var i = 0; i < parts.Count; i++)
+            {
+                if (parts.Count > 1) Show($"Отправка длинного текста: часть {i + 1} из {parts.Count}…", isError: false);
+
+                await _conversation.SendTextAsync(_epoch, parts[i]);
+                sentChars += parts[i].Length;
+            }
+
             Draft = "";
             Message = "";
         }
         catch (Exception ex)
         {
-            Show(GrpcErrorText.Describe(ex), isError: true);
+            if (sentChars > 0) Draft = text[sentChars..];
+            Show(GrpcErrorText.Describe(ex) + (sentChars > 0
+                ? " Часть текста уже отправлена, остаток оставлен в поле ввода."
+                : ""), isError: true);
         }
         finally
         {

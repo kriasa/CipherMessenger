@@ -22,6 +22,31 @@ public sealed partial class RoomConversation : IDisposable
 {
     private const int FragmentBytes = 64 * 1024;
     public const int MaxTextBytes = 4 * 1024 * 1024;
+    public const int MaxPartChars = 64 * 1024;
+    public static IReadOnlyList<string> SplitText(string text)
+    {
+        var parts = new List<string>();
+        var start = 0;
+
+        while (start < text.Length)
+        {
+            var end = Math.Min(start + MaxPartChars, text.Length);
+
+            if (end < text.Length)
+            {
+                var from = end - MaxPartChars / 4;
+                var cut = text.LastIndexOf('\n', end - 1, end - from);
+                if (cut < 0) cut = text.LastIndexOf(' ', end - 1, end - from);
+                if (cut >= from) end = cut + 1;
+                else if (char.IsHighSurrogate(text[end - 1])) end--;
+            }
+
+            parts.Add(text[start..end]);
+            start = end;
+        }
+
+        return parts;
+    }
 
     private readonly Guid _roomId;
     private readonly CipherSettings _cipher;
