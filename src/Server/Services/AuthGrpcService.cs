@@ -7,7 +7,6 @@ using src.Server.Security;
 
 namespace src.Server.Services;
 
-/// <summary>Тонкий gRPC-слой: разбирает запрос, вызывает <see cref="AccountManager"/>, собирает ответ.</summary>
 public sealed class AuthGrpcService(AccountManager accounts) : AuthService.AuthServiceBase
 {
     [AllowAnonymous]

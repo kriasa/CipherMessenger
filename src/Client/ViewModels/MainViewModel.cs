@@ -39,6 +39,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _isOnline = events.IsConnected;
         events.EventReceived += OnEvent;
         events.ConnectionChanged += OnConnectionChanged;
+
         _ = RefreshAsync();
     }
 
@@ -135,6 +136,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         await _account.LogoutAsync();
         _navigation.NavigateTo<LoginViewModel>();
     }
+
     private async Task RefreshAsync()
     {
         if (_refreshing)
@@ -174,9 +176,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         HasAccepted = Accepted.Count > 0;
         HasOutgoing = Outgoing.Count > 0;
     }
+
     private async Task PruneHistoryAsync()
     {
-        try { await _history.PruneAsync(Rooms.Select(r => r.RoomId).ToList()); }
+        try
+        {
+            var open = Rooms.Select(r => r.RoomId).ToList();
+            await _history.PruneAsync(open);
+            await _keys.PruneAsync(open);
+        }
         catch (Exception) { }
     }
 

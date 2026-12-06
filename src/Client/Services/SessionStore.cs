@@ -3,11 +3,6 @@ using src.Client.Data;
 namespace src.Client.Services;
 
 public sealed record StoredSession(string Token, Guid UserId, string Login, DateTime ExpiresAtUtc);
-
-/// <summary>
-/// Сохраняет сессию в локальной базе, чтобы не вводить пароль при каждом запуске.
-/// Хранится только токен сессии (пароль — никогда); токен лежит открытым текстом в файле базы пользователя.
-/// </summary>
 public sealed class SessionStore(SettingsStore settings)
 {
     private const string TokenKey = "session_token";

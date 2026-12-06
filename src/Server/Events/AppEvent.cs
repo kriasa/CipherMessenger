@@ -16,7 +16,6 @@ public enum EventKind
     KeyExchangeRestarted
 }
 
-/// <summary>Событие для клиента. Не зависит от gRPC: в proto его переводит EventGrpcService.</summary>
 public sealed record AppEvent(
     EventKind Kind,
     DateTime OccurredAtUtc,

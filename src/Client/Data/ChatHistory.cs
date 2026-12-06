@@ -35,10 +35,40 @@ public sealed class ChatHistory(AccountStorage storage)
         return true;
     }
 
+    public async Task DeleteAsync(Guid messageId, CancellationToken ct = default)
+    {
+        await using var db = storage.CreateDbContext();
+        await db.Messages.Where(m => m.Id == messageId).ExecuteDeleteAsync(ct);
+    }
+    public async Task AddPendingAsync(PendingMessage message, CancellationToken ct = default)
+    {
+        await using var db = storage.CreateDbContext();
+
+        if (await db.PendingMessages.AnyAsync(m => m.Id == message.Id, ct)) return;
+
+        db.PendingMessages.Add(message);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<PendingMessage>> LoadPendingAsync(Guid roomId, CancellationToken ct = default)
+    {
+        await using var db = storage.CreateDbContext();
+        return await db.PendingMessages.AsNoTracking()
+            .Where(m => m.RoomId == roomId)
+            .OrderBy(m => m.SentAtUtc)
+            .ToListAsync(ct);
+    }
+
+    public async Task RemovePendingAsync(Guid messageId, CancellationToken ct = default)
+    {
+        await using var db = storage.CreateDbContext();
+        await db.PendingMessages.Where(m => m.Id == messageId).ExecuteDeleteAsync(ct);
+    }
     public async Task PruneAsync(IReadOnlyCollection<Guid> openRoomIds, CancellationToken ct = default)
     {
         await using var db = storage.CreateDbContext();
         var keep = openRoomIds.ToList();
         await db.Messages.Where(m => !keep.Contains(m.RoomId)).ExecuteDeleteAsync(ct);
+        await db.PendingMessages.Where(m => !keep.Contains(m.RoomId)).ExecuteDeleteAsync(ct);
     }
 }

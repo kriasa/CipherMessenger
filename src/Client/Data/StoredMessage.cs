@@ -11,4 +11,5 @@ public sealed class StoredMessage
     public string? FileName { get; set; }
     public string? FilePath { get; set; }
     public long? FileSize { get; set; }
+    public string? FileStatus { get; set; }
 }

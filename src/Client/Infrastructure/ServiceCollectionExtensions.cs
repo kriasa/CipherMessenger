@@ -15,6 +15,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AccountStorage>();
         services.AddSingleton<SettingsStore>();
         services.AddSingleton<ChatHistory>();
+        services.AddSingleton<RoomKeyStore>();
 
         services.AddSingleton<SessionState>();
         services.AddSingleton<ServerConnection>();

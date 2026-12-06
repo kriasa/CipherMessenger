@@ -42,16 +42,20 @@ public sealed partial class RoomConversation
            || (fragment.Kind == FragmentKind.Abort
                && Guid.TryParse(fragment.MessageId, out var id)
                && _incoming.ContainsKey(id));
+
     public FileTransfer StartSendFile(string path, uint keyEpoch)
     {
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException("Файл не найден: " + path);
-        if (info.Length == 0) throw new InvalidOperationException("Нельзя отправить пустой файл.");
 
         var key = _keys.GetKey(_roomId, keyEpoch)
                   ?? throw new InvalidOperationException("Ключ ещё не согласован.");
 
-        var transfer = new FileTransfer(Guid.NewGuid(), isOutgoing: true, LimitName(info.Name)) { Size = info.Length };
+        var transfer = new FileTransfer(Guid.NewGuid(), isOutgoing: true, LimitName(info.Name))
+        {
+            Size = info.Length,
+            SourcePath = info.FullName
+        };
         _transfers.Add(transfer);
         MessageAdded?.Invoke(new ChatMessage(
             transfer.MessageId, true, _session.Login ?? "", DateTime.Now, "", Transfer: transfer));
@@ -72,12 +76,11 @@ public sealed partial class RoomConversation
             var encryptedName = await RoomCipher.EncryptFileNameAsync(_cipher, key, iv, transfer.FileName);
 
             transfer.Phase = "Шифрование";
-            var encryptProgress = new Progress<long>(bytes => transfer.Percent = bytes * 100.0 / size);
+            var encryptProgress = new Progress<long>(bytes => transfer.Percent = size == 0 ? 100 : bytes * 100.0 / size);
             await RoomCipher.EncryptFileAsync(_cipher, key, iv, path, temp, encryptProgress, ct);
 
             var encryptedLength = new FileInfo(temp).Length;
-            var total = (int)((encryptedLength + FileFragmentBytes - 1) / FileFragmentBytes);
-            if (total == 0) throw new InvalidOperationException("Нечего отправлять.");
+            var total = Math.Max(1, (int)((encryptedLength + FileFragmentBytes - 1) / FileFragmentBytes));
             if (total > MaxFileFragments) throw new InvalidOperationException("Файл слишком большой.");
 
             transfer.Phase = "Отправка";
@@ -129,12 +132,14 @@ public sealed partial class RoomConversation
         catch (OperationCanceledException)
         {
             if (anySent) await TryAbortAsync(transfer.MessageId);
-            transfer.MarkCancelled("Отправка отменена.");
+            transfer.MarkCancelled("Отправка прервана. Её можно повторить.");
+            await RecordInterruptedAsync(transfer, path);
         }
         catch (Exception ex)
         {
             if (anySent) await TryAbortAsync(transfer.MessageId);
-            transfer.Fail(GrpcErrorText.Describe(ex));
+            transfer.Fail(GrpcErrorText.Describe(ex) + " Отправку можно повторить.");
+            await RecordInterruptedAsync(transfer, path);
         }
         finally
         {
@@ -277,7 +282,7 @@ public sealed partial class RoomConversation
 
             transfer.Phase = "Расшифровка";
             transfer.Percent = 0;
-            var progress = new Progress<long>(bytes => transfer.Percent = bytes * 100.0 / encryptedLength);
+            var progress = new Progress<long>(bytes => transfer.Percent = encryptedLength == 0 ? 100 : bytes * 100.0 / encryptedLength);
             await RoomCipher.DecryptFileAsync(_cipher, key, iv, incoming.TempPath, destination, progress, ct);
 
             var size = new FileInfo(destination).Length;
@@ -329,7 +334,8 @@ public sealed partial class RoomConversation
 
         _finishedFiles.Add(incoming.MessageId);
         await CloseIncomingAsync(incoming);
-        incoming.Transfer.MarkCancelled(reason);
+        incoming.Transfer.MarkCancelled(reason + " Попросите собеседника отправить файл снова.");
+        await RecordInterruptedAsync(incoming.Transfer, null, incoming.Sender, incoming.SentAtUtc);
     }
 
     private async Task FailIncomingAsync(IncomingFile incoming, string error)
@@ -337,7 +343,8 @@ public sealed partial class RoomConversation
         _incoming.Remove(incoming.MessageId);
         _finishedFiles.Add(incoming.MessageId);
         await CloseIncomingAsync(incoming);
-        incoming.Transfer.Fail(error);
+        incoming.Transfer.Fail(error + " Попросите собеседника отправить файл снова.");
+        await RecordInterruptedAsync(incoming.Transfer, null, incoming.Sender, incoming.SentAtUtc);
     }
 
     private static async Task CloseIncomingAsync(IncomingFile incoming)
@@ -354,6 +361,44 @@ public sealed partial class RoomConversation
     private void CancelAllTransfers()
     {
         foreach (var transfer in _transfers.Where(t => t.IsRunning)) transfer.Cancel();
+    }
+    private async Task RecordInterruptedAsync(
+        FileTransfer transfer, string? sourcePath, string? sender = null, DateTime? sentAtUtc = null)
+    {
+        try
+        {
+            await _history.AddAsync(new StoredMessage
+            {
+                Id = transfer.MessageId,
+                RoomId = _roomId,
+                IsMine = transfer.IsOutgoing,
+                SenderLogin = sender ?? _session.Login ?? "",
+                SentAtUtc = sentAtUtc ?? DateTime.UtcNow,
+                FileName = transfer.FileName,
+                FilePath = sourcePath,
+                FileSize = transfer.Size,
+                FileStatus = "interrupted"
+            });
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    public async Task ForgetInterruptedAsync(Guid messageId)
+    {
+        try { await _history.DeleteAsync(messageId); }
+        catch (Exception) {  }
+    }
+    private void CleanTemp()
+    {
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(AccountFolder("tmp"), "*.part")) TryDelete(file);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private string AccountFolder(string name)
@@ -374,6 +419,7 @@ public sealed partial class RoomConversation
         try { File.Delete(path); }
         catch (Exception) { }
     }
+
     private static string SafeFileName(string? name)
     {
         var text = (name ?? "").Replace('\\', '/');

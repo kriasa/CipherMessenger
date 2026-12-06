@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using src.Client.Infrastructure;
 using src.Client.ViewModels;
@@ -16,6 +17,8 @@ public sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        InstallGlobalErrorHandlers();
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var collection = new ServiceCollection();
@@ -30,5 +33,22 @@ public sealed class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+    private static void InstallGlobalErrorHandlers()
+    {
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            System.Diagnostics.Trace.TraceError("Необработанная ошибка задачи: " + e.Exception);
+            e.SetObserved();
+        };
+
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            System.Diagnostics.Trace.TraceError("Необработанная ошибка интерфейса: " + e.Exception);
+            e.Handled = true;
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            System.Diagnostics.Trace.TraceError("Критическая ошибка: " + e.ExceptionObject);
     }
 }

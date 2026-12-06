@@ -8,7 +8,6 @@ using src.Server.Security;
 
 namespace src.Server.Services;
 
-/// <summary>Тонкий gRPC-слой: разбирает запрос, вызывает <see cref="RoomManager"/>, собирает ответ.</summary>
 public sealed class RoomGrpcService(RoomManager rooms) : RoomService.RoomServiceBase
 {
     public override async Task<RoomInfo> CreateRoom(CreateRoomRequest request, ServerCallContext context)
@@ -78,9 +77,6 @@ public sealed class RoomGrpcService(RoomManager rooms) : RoomService.RoomService
         return reply;
     }
 
-    // ---- Преобразование proto <-> модель ----
-
-    /// <summary>oneof из запроса -> плоские параметры. Саму проверку значений делает <see cref="CipherSpecValidator"/>.</summary>
     private static CipherSpec ToSpec(CipherSettings? c)
     {
         if (c is null) throw AppException.InvalidArgument("Не заданы параметры шифрования");

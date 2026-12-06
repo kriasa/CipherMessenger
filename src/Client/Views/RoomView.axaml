@@ -51,6 +51,7 @@
       <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding IsError}" />
     </StackPanel>
 
+    <!-- Ввод -->
     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
       <TextBox Grid.Column="0" Text="{Binding Draft}" Watermark="Сообщение" MaxLength="20000">
         <TextBox.KeyBindings>
@@ -81,6 +82,8 @@
                   <TextBlock Text="{Binding Text}" TextWrapping="Wrap" IsVisible="{Binding !IsFile}" />
 
                   <StackPanel Spacing="4" IsVisible="{Binding IsFile}">
+                    <Image Source="{Binding Preview}" IsVisible="{Binding HasPreview}"
+                           MaxWidth="360" MaxHeight="300" Stretch="Uniform" HorizontalAlignment="Left" />
                     <TextBlock Text="{Binding Transfer.FileName}" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <ProgressBar Minimum="0" Maximum="100" Value="{Binding Transfer.Percent}"
                                  IsVisible="{Binding Transfer.IsRunning}" />
@@ -90,6 +93,8 @@
                               IsVisible="{Binding Transfer.IsRunning}" />
                       <Button Content="Сохранить копию…" Command="{Binding SaveCopyCommand}"
                               IsVisible="{Binding Transfer.CanSaveCopy}" />
+                      <Button Content="Повторить" Command="{Binding RetryCommand}"
+                              IsVisible="{Binding Transfer.CanRetry}" />
                     </StackPanel>
                   </StackPanel>
                 </StackPanel>

@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace src.Client.Services;
 
-/// <summary>Те же правила, что на сервере; проверка на клиенте нужна только для быстрой подсказки.</summary>
 public static partial class CredentialRules
 {
     public const int MinLoginLength = 3;

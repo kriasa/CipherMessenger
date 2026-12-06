@@ -10,11 +10,6 @@ using src.Server.Messaging;
 
 namespace src.Server.Application;
 
-/// <summary>
-/// Передача и приём фрагментов шифротекста. Сервер проверяет права и форму фрагмента, но содержимое не читает
-/// и нигде, кроме очереди брокера (до доставки), не хранит. FragmentMessage здесь выступает форматом сериализации
-/// сообщений в брокере.
-/// </summary>
 public sealed class MessageManager(
     ChatDbContext db,
     RoomManager rooms,
@@ -38,11 +33,9 @@ public sealed class MessageManager(
 
         var access = await GetAccessAsync(roomId, me, ct);
 
-        // Для отмены эпоху не проверяем: ABORT нужно доставить и для сообщения, начатого до смены ключа.
         if (fragment.Kind == FragmentKind.Data && fragment.KeyEpoch != (uint)access.KeyEpoch)
             throw AppException.FailedPrecondition("Эпоха ключа устарела: обновите состояние комнаты (RoomInfo.key_epoch)");
 
-        // Собираем сообщение заново: поля отправителя и время задаёт только сервер.
         var outgoing = new FragmentMessage
         {
             MessageId = messageId.ToString(),
@@ -67,11 +60,6 @@ public sealed class MessageManager(
         await broker.PublishAsync(roomId, access.PeerId, outgoing.ToByteArray(), ct);
     }
 
-    /// <summary>
-    /// Читает очередь пользователя и передаёт фрагменты в <paramref name="deliver"/> (запись в gRPC-поток).
-    /// Фрагмент подтверждается брокеру после успешного возврата <paramref name="deliver"/>.
-    /// Возвращается нормально при закрытии комнаты, замене потока другим и отключении клиента.
-    /// </summary>
     public async Task ReceiveAsync(
         Guid me, Guid roomId, Func<FragmentMessage, CancellationToken, Task> deliver, CancellationToken callAborted)
     {
@@ -89,7 +77,6 @@ public sealed class MessageManager(
                 }
                 catch (InvalidProtocolBufferException ex)
                 {
-                    // Повреждённый фрагмент не должен блокировать очередь: подтверждаем и отбрасываем.
                     logger.LogWarning(ex, "Повреждённый фрагмент в очереди комнаты {Room} отброшен", roomId);
                     return;
                 }
@@ -99,7 +86,6 @@ public sealed class MessageManager(
         }
         finally
         {
-            // Обрыв потока = отключение от комнаты. Если поток заменён новым, пользователь остаётся подключённым.
             if (!registration.Superseded) await MarkDisconnectedAsync(me, roomId);
         }
     }
@@ -116,7 +102,6 @@ public sealed class MessageManager(
         }
     }
 
-    /// <summary>Комната существует, пользователь в ней участник, комната открыта и он подключён (JoinRoom).</summary>
     private async Task<RoomAccess> GetAccessAsync(Guid roomId, Guid me, CancellationToken ct)
     {
         var info = await db.Rooms.AsNoTracking()

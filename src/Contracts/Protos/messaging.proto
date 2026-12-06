@@ -6,33 +6,15 @@ option csharp_namespace = "src.Contracts";
 
 package chat.v1;
 
-// Обмен фрагментами шифротекста. Все методы требуют авторизации.
-//
-// Правила протокола:
-//  * Отправлять и принимать можно только после JoinRoom (комната открыта, участник подключён).
-//  * Сообщение (текст или файл) шифруется на клиенте и режется на фрагменты. Рекомендуется совпадение границ
-//    фрагментов с блоками обработки шифра (куски по 1 МБ): тогда получатель расшифровывает фрагмент за фрагментом.
-//  * Один message_id (GUID, создаёт отправитель) = одно сообщение. total задаёт число фрагментов, index считается с 0.
-//  * iv и key_epoch одинаковы во всех фрагментах одного сообщения; key_epoch должен совпадать с эпохой комнаты.
-//  * Порядок прихода и повторная доставка не гарантируются строго: получатель собирает сообщение по (message_id, index),
-//    повторы одного индекса отбрасывает. Доставка «минимум один раз»: подтверждение брокеру отправляется после записи в поток.
-//  * Отмена передачи: отправитель шлёт фрагмент kind = ABORT с тем же message_id. Получатель отбрасывает
-//    накопленное по этому message_id.
-//  * Сервер расшифровать содержимое не может и после доставки фрагмент не хранит.
 service MessagingService {
-  // Передать один фрагмент собеседнику. Сервер сам проставляет sender_* и sent_at_utc.
   rpc SendFragment (FragmentMessage) returns (SendFragmentReply);
-
-  // Поток входящих фрагментов для комнаты. Для пары «комната + пользователь» активен один поток:
-  // новый заменяет старый. Поток завершается при закрытии комнаты, выходе из неё и замене другим потоком.
-  // Обрыв потока считается отключением от комнаты (peer.connected = false).
   rpc Receive (ReceiveRequest) returns (stream FragmentMessage);
 }
 
 enum FragmentKind {
   FRAGMENT_KIND_UNSPECIFIED = 0;
-  FRAGMENT_KIND_DATA = 1;   // фрагмент шифротекста
-  FRAGMENT_KIND_ABORT = 2;  // отправитель отменил передачу сообщения
+  FRAGMENT_KIND_DATA = 1;
+  FRAGMENT_KIND_ABORT = 2;
 }
 
 enum MessageContentType {
@@ -42,19 +24,19 @@ enum MessageContentType {
 }
 
 message FragmentMessage {
-  string message_id = 1;          // GUID сообщения
-  string room_id = 2;             // GUID комнаты
-  string sender_user_id = 3;      // заполняет сервер
-  string sender_login = 4;        // заполняет сервер
+  string message_id = 1;
+  string room_id = 2;
+  string sender_user_id = 3;
+  string sender_login = 4;
   FragmentKind kind = 5;
-  uint32 index = 6;               // номер фрагмента с 0 (только DATA)
-  uint32 total = 7;               // всего фрагментов в сообщении (только DATA)
+  uint32 index = 6;
+  uint32 total = 7;
   MessageContentType content_type = 8;
-  string file_name = 9;           // для файлов; не секретна для сервера, при необходимости кладите имя в шифруемые данные
-  bytes iv = 10;                  // вектор инициализации (пусто для ECB)
-  uint32 key_epoch = 11;          // эпоха ключа из RoomInfo
-  bytes payload = 12;             // фрагмент шифротекста
-  google.protobuf.Timestamp sent_at_utc = 13;  // заполняет сервер
+  string file_name = 9;
+  bytes iv = 10;
+  uint32 key_epoch = 11;
+  bytes payload = 12;
+  google.protobuf.Timestamp sent_at_utc = 13;
 }
 
 message SendFragmentReply {}

@@ -5,7 +5,6 @@ using src.Server.Security;
 
 namespace src.Server.Services;
 
-/// <summary>Тонкий gRPC-слой: вся логика обмена фрагментами в <see cref="MessageManager"/>.</summary>
 public sealed class MessagingGrpcService(MessageManager messages) : MessagingService.MessagingServiceBase
 {
     public override async Task<SendFragmentReply> SendFragment(FragmentMessage request, ServerCallContext context)

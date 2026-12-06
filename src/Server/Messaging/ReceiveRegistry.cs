@@ -2,11 +2,6 @@ using System.Collections.Concurrent;
 
 namespace src.Server.Messaging;
 
-/// <summary>
-/// Учёт активных потоков приёма (Receive). Для пары «комната + пользователь» активен только один поток:
-/// новый заменяет старый (например, после обрыва сети), иначе фрагменты разделились бы между потоками.
-/// Через реестр же потоки прерываются при закрытии комнаты.
-/// </summary>
 public sealed class ReceiveRegistry
 {
     private readonly ConcurrentDictionary<(Guid Room, Guid User), ReceiveRegistration> _active = new();
@@ -28,7 +23,6 @@ public sealed class ReceiveRegistry
         return registration;
     }
 
-    /// <summary>Прерывает все потоки приёма комнаты (она закрыта).</summary>
     public void CancelRoom(Guid roomId)
     {
         foreach (var (key, registration) in _active)
@@ -53,17 +47,15 @@ public sealed class ReceiveRegistration : IDisposable
         _cts = cts;
     }
 
-    /// <summary>Отменяется при отключении клиента, замене потока другим и закрытии комнаты.</summary>
     public CancellationToken Token => _cts.Token;
 
-    /// <summary>Поток заменён новым подключением того же пользователя.</summary>
     public bool Superseded => _superseded;
 
     internal void Cancel(bool superseded)
     {
         if (superseded) _superseded = true;
         try { _cts.Cancel(); }
-        catch (ObjectDisposedException) { /* поток уже завершился */ }
+        catch (ObjectDisposedException) { }
     }
 
     public void Dispose()

@@ -95,8 +95,10 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
             conversation.Closed += OnConversationClosed;
             _conversation = conversation;
 
+            await _keys.LoadAsync(_roomId, _cts.Token);
+
             foreach (var old in await conversation.LoadHistoryAsync(_cts.Token))
-                Messages.Add(new ChatMessageViewModel(old, SaveCopyAsync));
+                Messages.Add(new ChatMessageViewModel(old, SaveCopyAsync, RetryAsync));
 
             conversation.Start();
             await RefreshAsync();
@@ -128,8 +130,8 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
                 ShowRoom(result.Room);
                 ShowKey(result);
 
-                if (result.IsReady && _conversation is not null)
-                    await _conversation.NotifyKeyReadyAsync(result.Room.KeyEpoch);
+                if (_conversation is not null)
+                    await _conversation.ProcessPendingAsync(result.Room.KeyEpoch);
             } while (_refreshAgain && !_cts.IsCancellationRequested);
         }
         catch (Exception ex)
@@ -158,7 +160,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         IsKeyProblem = result.Status is KeyStatus.Lost or KeyStatus.Invalid;
     }
 
-    private void OnMessageAdded(ChatMessage message) => Messages.Add(new ChatMessageViewModel(message, SaveCopyAsync));
+    private void OnMessageAdded(ChatMessage message) => Messages.Add(new ChatMessageViewModel(message, SaveCopyAsync, RetryAsync));
 
     private void OnLinkChanged(bool connected)
         => LinkText = connected ? "" : "Нет связи с сервером, переподключение…";
@@ -208,7 +210,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         IsSending = true;
         try
         {
-            await _conversation.SendTextAsync(_epoch, Draft.Trim());
+            await _conversation.SendTextAsync(_epoch, Draft);
             Draft = "";
             Message = "";
         }
@@ -271,6 +273,30 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             Show($"Не удалось сохранить копию: {ex.Message}. Исходный файл лежит здесь: {transfer.LocalPath}", isError: true);
+        }
+    }
+
+    private async Task RetryAsync(ChatMessageViewModel item)
+    {
+        if (_conversation is null || item.Transfer is not { CanRetry: true } transfer) return;
+
+        if (!IsKeyReady || IsClosed)
+        {
+            Show("Повторить отправку можно, когда ключ согласован.", isError: true);
+            return;
+        }
+
+        try
+        {
+            var path = transfer.SourcePath!;
+            await _conversation.ForgetInterruptedAsync(transfer.MessageId);
+            Messages.Remove(item);
+            _conversation.StartSendFile(path, _epoch);
+            Message = "";
+        }
+        catch (Exception ex)
+        {
+            Show(ex.Message, isError: true);
         }
     }
 

@@ -21,7 +21,7 @@ public sealed class ConversationFactory(
 public sealed partial class RoomConversation : IDisposable
 {
     private const int FragmentBytes = 64 * 1024;
-    public const int MaxTextBytes = 256 * 1024;
+    public const int MaxTextBytes = 4 * 1024 * 1024;
 
     private readonly Guid _roomId;
     private readonly CipherSettings _cipher;
@@ -32,7 +32,7 @@ public sealed partial class RoomConversation : IDisposable
     private readonly SessionState _session;
 
     private readonly IncomingAssembler _assembler = new();
-    private readonly List<AssembledMessage> _waitingForKey = [];
+    private readonly SemaphoreSlim _pendingGate = new(1, 1);
     private readonly CancellationTokenSource _cts = new();
 
     public RoomConversation(
@@ -55,7 +55,11 @@ public sealed partial class RoomConversation : IDisposable
     public async Task<IReadOnlyList<ChatMessage>> LoadHistoryAsync(CancellationToken ct = default)
         => (await _history.LoadAsync(_roomId, ct: ct)).Select(ToChat).ToList();
 
-    public void Start() => _ = ReceiveLoopAsync(_cts.Token);
+    public void Start()
+    {
+        CleanTemp();
+        _ = ReceiveLoopAsync(_cts.Token);
+    }
 
     public async Task SendTextAsync(uint keyEpoch, string text, CancellationToken ct = default)
     {
@@ -65,7 +69,7 @@ public sealed partial class RoomConversation : IDisposable
         var plain = Encoding.UTF8.GetBytes(text);
         if (plain.Length == 0) return;
         if (plain.Length > MaxTextBytes)
-            throw new InvalidOperationException($"Сообщение слишком длинное (не более {MaxTextBytes / 1024} КБ).");
+            throw new InvalidOperationException($"Сообщение слишком длинное (не более {MaxTextBytes / 1024 / 1024} МБ; для больших данных отправьте файл).");
 
         var iv = RoomCipher.GenerateIv(_cipher);
         var encrypted = await RoomCipher.EncryptAsync(_cipher, key, iv, plain);
@@ -110,26 +114,62 @@ public sealed partial class RoomConversation : IDisposable
         await _history.AddAsync(stored);
         MessageAdded?.Invoke(ToChat(stored));
     }
-
-    public async Task NotifyKeyReadyAsync(uint epoch)
+    public async Task ProcessPendingAsync(uint currentEpoch)
     {
-        if (_waitingForKey.Count > 0)
+        await _pendingGate.WaitAsync();
+        try
         {
-            var waiting = _waitingForKey.ToList();
-            _waitingForKey.Clear();
-
-            foreach (var message in waiting)
+            foreach (var pending in await _history.LoadPendingAsync(_roomId))
             {
-                if (message.KeyEpoch == epoch)
-                    await ProcessAsync(message);
-                else if (message.KeyEpoch < epoch)
-                    Notice($"Сообщение от {message.SenderLogin} не расшифровано: ключ был обновлён раньше, чем оно пришло.");
-                else
-                    _waitingForKey.Add(message);
+                var key = _keys.GetKey(_roomId, pending.KeyEpoch);
+                if (key is not null)
+                {
+                    await DecryptPendingAsync(pending, key);
+                }
+                else if (pending.KeyEpoch < currentEpoch)
+                {
+                    await _history.RemovePendingAsync(pending.Id);
+                    Notice($"Сообщение от {pending.SenderLogin} не расшифровано: ключ был обновлён раньше, чем оно было прочитано.");
+                }
             }
+
+            await ResumeIncomingFilesAsync(currentEpoch);
+        }
+        finally
+        {
+            _pendingGate.Release();
+        }
+    }
+
+    private async Task DecryptPendingAsync(PendingMessage pending, byte[] key)
+    {
+        string? text = null;
+        try
+        {
+            var iv = pending.Iv.Length == 0 ? null : pending.Iv;
+            var plain = await RoomCipher.DecryptAsync(_cipher, key, iv, pending.Ciphertext);
+            text = Encoding.UTF8.GetString(plain);
+        }
+        catch (Exception)
+        {
+            Notice($"Не удалось расшифровать сообщение от {pending.SenderLogin}.");
         }
 
-        await ResumeIncomingFilesAsync(epoch);
+        if (text is not null)
+        {
+            var stored = new StoredMessage
+            {
+                Id = pending.Id,
+                RoomId = _roomId,
+                IsMine = false,
+                SenderLogin = pending.SenderLogin,
+                SentAtUtc = pending.SentAtUtc,
+                Text = text
+            };
+            if (await _history.AddAsync(stored)) MessageAdded?.Invoke(ToChat(stored));
+        }
+
+        await _history.RemovePendingAsync(pending.Id);
     }
 
     private async Task ReceiveLoopAsync(CancellationToken ct)
@@ -208,37 +248,21 @@ public sealed partial class RoomConversation : IDisposable
     {
         if (message.ContentType != MessageContentType.Text) return;
 
-        var key = _keys.GetKey(_roomId, message.KeyEpoch);
-        if (key is null)
-        {
-            _waitingForKey.Add(message);
-            return;
-        }
+        if (await _history.ExistsAsync(message.MessageId)) return;
 
-        string text;
-        try
-        {
-            var iv = message.Iv.Length == 0 ? null : message.Iv;
-            var plain = await RoomCipher.DecryptAsync(_cipher, key, iv, message.Ciphertext);
-            text = Encoding.UTF8.GetString(plain);
-        }
-        catch (Exception)
-        {
-            Notice($"Не удалось расшифровать сообщение от {message.SenderLogin}.");
-            return;
-        }
-
-        var stored = new StoredMessage
+        await _history.AddPendingAsync(new PendingMessage
         {
             Id = message.MessageId,
             RoomId = _roomId,
-            IsMine = false,
             SenderLogin = message.SenderLogin,
             SentAtUtc = message.SentAtUtc,
-            Text = text
-        };
+            KeyEpoch = message.KeyEpoch,
+            Iv = message.Iv,
+            Ciphertext = message.Ciphertext
+        });
 
-        if (await _history.AddAsync(stored)) MessageAdded?.Invoke(ToChat(stored));
+        if (_keys.GetKey(_roomId, message.KeyEpoch) is not null)
+            await ProcessPendingAsync(message.KeyEpoch);
     }
 
     private async Task TryAbortAsync(Guid messageId)
@@ -264,15 +288,18 @@ public sealed partial class RoomConversation : IDisposable
     {
         var time = DateTime.SpecifyKind(m.SentAtUtc, DateTimeKind.Utc).ToLocalTime();
 
-        return m.FileName is null
-            ? new ChatMessage(m.Id, m.IsMine, m.SenderLogin, time, m.Text)
-            : new ChatMessage(m.Id, m.IsMine, m.SenderLogin, time, "",
-                Transfer: FileTransfer.Completed(m.Id, m.IsMine, m.FileName, m.FileSize, m.FilePath));
+        if (m.FileName is null) return new ChatMessage(m.Id, m.IsMine, m.SenderLogin, time, m.Text);
+
+        var transfer = m.FileStatus == "interrupted"
+            ? FileTransfer.Interrupted(m.Id, m.IsMine, m.FileName, m.FileSize, m.FilePath)
+            : FileTransfer.Completed(m.Id, m.IsMine, m.FileName, m.FileSize, m.FilePath);
+        return new ChatMessage(m.Id, m.IsMine, m.SenderLogin, time, "", Transfer: transfer);
     }
 
     public void Dispose()
     {
         _cts.Cancel();
         CancelAllTransfers();
+        _pendingGate.Dispose();
     }
 }

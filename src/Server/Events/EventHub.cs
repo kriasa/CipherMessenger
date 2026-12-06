@@ -3,10 +3,6 @@ using System.Threading.Channels;
 
 namespace src.Server.Events;
 
-/// <summary>
-/// Хаб событий в памяти сервера (один экземпляр на процесс). У каждого подписчика своя ограниченная очередь:
-/// медленный клиент не тормозит остальных, при переполнении отбрасываются самые старые события.
-/// </summary>
 public sealed class EventHub : IEventHub
 {
     private const int QueueCapacity = 256;

@@ -6,13 +6,11 @@ using src.Server.Security;
 
 namespace src.Server.Services;
 
-/// <summary>Поток событий для клиента. Сами события создают прикладные сервисы и кладут в <see cref="IEventHub"/>.</summary>
 public sealed class EventGrpcService(IEventHub hub, TimeProvider time) : EventService.EventServiceBase
 {
     public override async Task Subscribe(
         SubscribeRequest request, IServerStreamWriter<ServerEvent> responseStream, ServerCallContext context)
     {
-        // Сначала подписываемся и только потом отправляем SUBSCRIBED: событие, наступившее между ними, не потеряется.
         using var subscription = hub.Subscribe(context.GetUserId());
 
         await responseStream.WriteAsync(ToProto(new AppEvent(EventKind.Subscribed, time.GetUtcNow().UtcDateTime)));
@@ -24,7 +22,6 @@ public sealed class EventGrpcService(IEventHub hub, TimeProvider time) : EventSe
         }
         catch (OperationCanceledException) when (context.CancellationToken.IsCancellationRequested)
         {
-            // клиент закрыл поток или сервер останавливается
         }
     }
 

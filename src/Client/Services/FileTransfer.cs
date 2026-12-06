@@ -34,6 +34,7 @@ public sealed partial class FileTransfer(Guid messageId, bool isOutgoing, string
     [NotifyPropertyChangedFor(nameof(StatusText))]
     [NotifyPropertyChangedFor(nameof(IsRunning))]
     [NotifyPropertyChangedFor(nameof(CanSaveCopy))]
+    [NotifyPropertyChangedFor(nameof(CanRetry))]
     private TransferState _state = TransferState.Running;
 
     [ObservableProperty]
@@ -44,6 +45,14 @@ public sealed partial class FileTransfer(Guid messageId, bool isOutgoing, string
     [NotifyPropertyChangedFor(nameof(StatusText))]
     [NotifyPropertyChangedFor(nameof(CanSaveCopy))]
     private string? _localPath;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRetry))]
+    private string? _sourcePath;
+
+    public bool CanRetry => IsOutgoing
+                            && (State is TransferState.Failed or TransferState.Cancelled)
+                            && SourcePath is not null && File.Exists(SourcePath);
 
     public bool IsRunning => State == TransferState.Running;
 
@@ -91,6 +100,17 @@ public sealed partial class FileTransfer(Guid messageId, bool isOutgoing, string
             Percent = 100
         };
     }
+
+    public static FileTransfer Interrupted(Guid messageId, bool isOutgoing, string fileName, long? size, string? sourcePath)
+        => new(messageId, isOutgoing, fileName)
+        {
+            Size = size,
+            SourcePath = isOutgoing ? sourcePath : null,
+            Error = isOutgoing
+                ? "Отправка была прервана."
+                : "Приём прерван. Попросите собеседника отправить файл снова.",
+            State = TransferState.Cancelled
+        };
 
     public static string FormatSize(long? bytes)
     {
