@@ -18,6 +18,12 @@ public sealed class ChatHistory(AccountStorage storage)
         return rows;
     }
 
+    public async Task<bool> ExistsAsync(Guid messageId, CancellationToken ct = default)
+    {
+        await using var db = storage.CreateDbContext();
+        return await db.Messages.AnyAsync(m => m.Id == messageId, ct);
+    }
+
     public async Task<bool> AddAsync(StoredMessage message, CancellationToken ct = default)
     {
         await using var db = storage.CreateDbContext();

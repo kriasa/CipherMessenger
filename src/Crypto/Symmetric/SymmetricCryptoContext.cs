@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using src.Crypto.Symmetric.Modes;
 using src.Crypto.Symmetric.Padding;
@@ -46,7 +47,7 @@ public sealed class SymmetricCryptoContext<TCipher> where TCipher : ISymmetricCi
     public Task<byte[]> DecryptAsync(byte[] data) => Task.Run(() => DecryptCore(data));
     public void EncryptFile(string inputFilePath, string outputFilePath) => EncryptFileAsync(inputFilePath, outputFilePath).GetAwaiter().GetResult();
     public void DecryptFile(string inputFilePath, string outputFilePath) => DecryptFileAsync(inputFilePath, outputFilePath).GetAwaiter().GetResult();
-    public async Task EncryptFileAsync(string inputFilePath, string outputFilePath)
+    public async Task EncryptFileAsync(string inputFilePath, string outputFilePath, IProgress<long>? progress = null, CancellationToken cancellationToken = default)
     {
         ValidateFilePaths(inputFilePath, outputFilePath);
 
@@ -61,17 +62,20 @@ public sealed class SymmetricCryptoContext<TCipher> where TCipher : ISymmetricCi
 
         while (position < totalLength)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             int toRead = (int)Math.Min(_chunkSizeBytes, totalLength - position);
-            byte[] chunk = await ReadExactAsync(input, toRead).ConfigureAwait(false);
+            byte[] chunk = await ReadExactAsync(input, toRead, cancellationToken).ConfigureAwait(false);
             position += chunk.Length;
             bool isLastChunk = position >= totalLength;
 
             byte[] toProcess = isLastChunk ? _paddingStrategy.Pad(chunk, blockSize) : chunk;
-            byte[] processed = await Task.Run(() => _cipherModeStrategy.Encrypt(toProcess, _cipher, runningIv, _extraParams, blockIndexOffset)).ConfigureAwait(false);
+            byte[] processed = await Task.Run(() => _cipherModeStrategy.Encrypt(toProcess, _cipher, runningIv, _extraParams, blockIndexOffset), cancellationToken).ConfigureAwait(false);
 
-            await output.WriteAsync(processed.AsMemory()).ConfigureAwait(false);
+            await output.WriteAsync(processed.AsMemory(), cancellationToken).ConfigureAwait(false);
 
             AdvanceState(toProcess.Length, toProcess, processed, isEncrypting: true, ref runningIv, ref blockIndexOffset);
+            progress?.Report(position);
         }
 
         if (totalLength == 0)
@@ -81,7 +85,7 @@ public sealed class SymmetricCryptoContext<TCipher> where TCipher : ISymmetricCi
             await output.WriteAsync(processed.AsMemory()).ConfigureAwait(false);
         }
     }
-    public async Task DecryptFileAsync(string inputFilePath, string outputFilePath)
+    public async Task DecryptFileAsync(string inputFilePath, string outputFilePath, IProgress<long>? progress = null, CancellationToken cancellationToken = default)
     {
         ValidateFilePaths(inputFilePath, outputFilePath);
 
@@ -107,18 +111,21 @@ public sealed class SymmetricCryptoContext<TCipher> where TCipher : ISymmetricCi
 
         while (position < totalLength)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             int toRead = (int)Math.Min(_chunkSizeBytes, totalLength - position);
-            byte[] chunk = await ReadExactAsync(input, toRead).ConfigureAwait(false);
+            byte[] chunk = await ReadExactAsync(input, toRead, cancellationToken).ConfigureAwait(false);
             position += chunk.Length;
             bool isLastChunk = position >= totalLength;
 
-            byte[] decrypted = await Task.Run(() => _cipherModeStrategy.Decrypt(chunk, _cipher, runningIv, _extraParams, blockIndexOffset)).ConfigureAwait(false);
+            byte[] decrypted = await Task.Run(() => _cipherModeStrategy.Decrypt(chunk, _cipher, runningIv, _extraParams, blockIndexOffset), cancellationToken).ConfigureAwait(false);
 
             byte[] toWrite = isLastChunk ? _paddingStrategy.Unpad(decrypted, blockSize) : decrypted;
-            await output.WriteAsync(toWrite.AsMemory()).ConfigureAwait(false);
+            await output.WriteAsync(toWrite.AsMemory(), cancellationToken).ConfigureAwait(false);
 
             AdvanceState(chunk.Length, chunk, decrypted, isEncrypting: false,
                 ref runningIv, ref blockIndexOffset);
+            progress?.Report(position);
         }
     }
     private void AdvanceState(int processedByteLength, byte[] inputChunk, byte[] outputChunk, bool isEncrypting, ref byte[] runningIv, ref long blockIndexOffset)
@@ -165,13 +172,13 @@ public sealed class SymmetricCryptoContext<TCipher> where TCipher : ISymmetricCi
         path, FileMode.Create, FileAccess.Write, FileShare.None,
         FileStreamBufferSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-    private static async Task<byte[]> ReadExactAsync(FileStream stream, int count)
+    private static async Task<byte[]> ReadExactAsync(FileStream stream, int count, CancellationToken cancellationToken)
     {
         var buffer = new byte[count];
         int totalRead = 0;
         while (totalRead < count)
         {
-            int read = await stream.ReadAsync(buffer.AsMemory(totalRead, count - totalRead)).ConfigureAwait(false);
+            int read = await stream.ReadAsync(buffer.AsMemory(totalRead, count - totalRead), cancellationToken).ConfigureAwait(false);
             if (read == 0) throw new IOException("The file ended earlier");
             totalRead += read;
         }

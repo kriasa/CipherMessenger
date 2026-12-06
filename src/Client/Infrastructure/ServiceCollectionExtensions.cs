@@ -26,6 +26,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<KeyExchangeService>();
         services.AddSingleton<FragmentTransport>();
         services.AddSingleton<ConversationFactory>();
+        services.AddSingleton<FileDialogService>();
 
         services.AddSingleton<NavigationService>();
         services.AddSingleton<ShellViewModel>();

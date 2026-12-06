@@ -1,4 +1,5 @@
 // Весь код, который знает про классы библиотеки шифров, собран в этом файле.
+using System.Text;
 using src.Contracts;
 using src.Crypto.Symmetric;
 using src.Crypto.Symmetric.Abstractions;
@@ -28,6 +29,32 @@ public static class RoomCipher
 
     public static Task<byte[]> DecryptAsync(CipherSettings settings, byte[] key, byte[]? iv, byte[] encrypted)
         => CreateContext(settings, key, iv).DecryptAsync(encrypted);
+
+    public static Task EncryptFileAsync(
+        CipherSettings settings, byte[] key, byte[]? iv, string inputPath, string outputPath,
+        IProgress<long>? progress, CancellationToken ct)
+        => CreateContext(settings, key, iv).EncryptFileAsync(inputPath, outputPath, progress, ct);
+
+    public static Task DecryptFileAsync(
+        CipherSettings settings, byte[] key, byte[]? iv, string inputPath, string outputPath,
+        IProgress<long>? progress, CancellationToken ct)
+        => CreateContext(settings, key, iv).DecryptFileAsync(inputPath, outputPath, progress, ct);
+    public static async Task<string> EncryptFileNameAsync(CipherSettings settings, byte[] key, byte[]? iv, string name)
+    {
+        var encrypted = await CreateContext(settings, DeriveNameKey(key), iv).EncryptAsync(Encoding.UTF8.GetBytes(name));
+        return Convert.ToBase64String(encrypted);
+    }
+
+    public static async Task<string> DecryptFileNameAsync(CipherSettings settings, byte[] key, byte[]? iv, string encodedName)
+    {
+        var decrypted = await CreateContext(settings, DeriveNameKey(key), iv).DecryptAsync(Convert.FromBase64String(encodedName));
+        return Encoding.UTF8.GetString(decrypted);
+    }
+
+    private static byte[] DeriveNameKey(byte[] key)
+        => System.Security.Cryptography.HKDF.DeriveKey(
+            System.Security.Cryptography.HashAlgorithmName.SHA256, key, key.Length,
+            salt: null, info: Encoding.UTF8.GetBytes("chat-file-name"));
 
     private static SymmetricCryptoContext<ISymmetricCipher> CreateContext(CipherSettings settings, byte[] key, byte[]? iv)
         => new(() => CreateCipher(settings), key, MapMode(settings.Mode), MapPadding(settings.Padding), iv);

@@ -7,7 +7,9 @@ using src.Contracts;
 
 namespace src.Client.Services;
 
-public sealed record ChatMessage(Guid Id, bool IsMine, string Sender, DateTime SentAtLocal, string Text, bool IsSystem = false);
+public sealed record ChatMessage(
+    Guid Id, bool IsMine, string Sender, DateTime SentAtLocal, string Text, bool IsSystem = false,
+    FileTransfer? Transfer = null);
 
 public sealed class ConversationFactory(
     RoomBook rooms, FragmentTransport transport, KeyExchangeService keys, ChatHistory history, SessionState session)
@@ -16,7 +18,7 @@ public sealed class ConversationFactory(
         => new(roomId, cipher, rooms, transport, keys, history, session);
 }
 
-public sealed class RoomConversation : IDisposable
+public sealed partial class RoomConversation : IDisposable
 {
     private const int FragmentBytes = 64 * 1024;
     public const int MaxTextBytes = 256 * 1024;
@@ -111,20 +113,23 @@ public sealed class RoomConversation : IDisposable
 
     public async Task NotifyKeyReadyAsync(uint epoch)
     {
-        if (_waitingForKey.Count == 0) return;
-
-        var waiting = _waitingForKey.ToList();
-        _waitingForKey.Clear();
-
-        foreach (var message in waiting)
+        if (_waitingForKey.Count > 0)
         {
-            if (message.KeyEpoch == epoch)
-                await ProcessAsync(message);
-            else if (message.KeyEpoch < epoch)
-                Notice($"Сообщение от {message.SenderLogin} не расшифровано: ключ был обновлён раньше, чем оно пришло.");
-            else
-                _waitingForKey.Add(message);
+            var waiting = _waitingForKey.ToList();
+            _waitingForKey.Clear();
+
+            foreach (var message in waiting)
+            {
+                if (message.KeyEpoch == epoch)
+                    await ProcessAsync(message);
+                else if (message.KeyEpoch < epoch)
+                    Notice($"Сообщение от {message.SenderLogin} не расшифровано: ключ был обновлён раньше, чем оно пришло.");
+                else
+                    _waitingForKey.Add(message);
+            }
         }
+
+        await ResumeIncomingFilesAsync(epoch);
     }
 
     private async Task ReceiveLoopAsync(CancellationToken ct)
@@ -145,7 +150,6 @@ public sealed class RoomConversation : IDisposable
                     delay = TimeSpan.FromSeconds(1);
                     await HandleAsync(fragment);
                 }
-
                 var room = await _rooms.GetAsync(_roomId, ct);
                 if (room.State != RoomState.Open)
                 {
@@ -185,6 +189,12 @@ public sealed class RoomConversation : IDisposable
         {
             if (fragment.RoomId != _roomId.ToString()) return;
 
+            if (IsFileFragment(fragment))
+            {
+                await HandleFileFragmentAsync(fragment);
+                return;
+            }
+
             var message = _assembler.Add(fragment);
             if (message is not null) await ProcessAsync(message);
         }
@@ -196,11 +206,7 @@ public sealed class RoomConversation : IDisposable
 
     private async Task ProcessAsync(AssembledMessage message)
     {
-        if (message.ContentType != MessageContentType.Text)
-        {
-            Notice($"{message.SenderLogin} прислал(а) файл. Приём файлов появится в следующей части.");
-            return;
-        }
+        if (message.ContentType != MessageContentType.Text) return;
 
         var key = _keys.GetKey(_roomId, message.KeyEpoch);
         if (key is null)
@@ -255,7 +261,18 @@ public sealed class RoomConversation : IDisposable
         => MessageAdded?.Invoke(new ChatMessage(Guid.NewGuid(), false, "", DateTime.Now, text, IsSystem: true));
 
     private static ChatMessage ToChat(StoredMessage m)
-        => new(m.Id, m.IsMine, m.SenderLogin, DateTime.SpecifyKind(m.SentAtUtc, DateTimeKind.Utc).ToLocalTime(), m.Text);
+    {
+        var time = DateTime.SpecifyKind(m.SentAtUtc, DateTimeKind.Utc).ToLocalTime();
 
-    public void Dispose() => _cts.Cancel();
+        return m.FileName is null
+            ? new ChatMessage(m.Id, m.IsMine, m.SenderLogin, time, m.Text)
+            : new ChatMessage(m.Id, m.IsMine, m.SenderLogin, time, "",
+                Transfer: FileTransfer.Completed(m.Id, m.IsMine, m.FileName, m.FileSize, m.FilePath));
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        CancelAllTransfers();
+    }
 }

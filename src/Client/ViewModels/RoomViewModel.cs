@@ -16,6 +16,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
     private readonly EventStreamService _events;
     private readonly NavigationService _navigation;
     private readonly ConversationFactory _conversations;
+    private readonly FileDialogService _dialogs;
     private readonly CancellationTokenSource _cts = new();
 
     private RoomConversation? _conversation;
@@ -25,7 +26,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
 
     public RoomViewModel(
         Guid roomId, RoomBook rooms, KeyExchangeService keys, EventStreamService events,
-        NavigationService navigation, ConversationFactory conversations)
+        NavigationService navigation, ConversationFactory conversations, FileDialogService dialogs)
     {
         _roomId = roomId;
         _rooms = rooms;
@@ -33,6 +34,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         _events = events;
         _navigation = navigation;
         _conversations = conversations;
+        _dialogs = dialogs;
 
         _events.EventReceived += OnEvent;
         _ = InitializeAsync();
@@ -49,13 +51,19 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SendFileCommand))]
     private bool _isKeyReady;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RestartKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(CloseRoomCommand))]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SendFileCommand))]
     private bool _isClosed;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendFileCommand))]
+    private string _filePath = "";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
@@ -88,7 +96,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
             _conversation = conversation;
 
             foreach (var old in await conversation.LoadHistoryAsync(_cts.Token))
-                Messages.Add(new ChatMessageViewModel(old));
+                Messages.Add(new ChatMessageViewModel(old, SaveCopyAsync));
 
             conversation.Start();
             await RefreshAsync();
@@ -150,7 +158,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         IsKeyProblem = result.Status is KeyStatus.Lost or KeyStatus.Invalid;
     }
 
-    private void OnMessageAdded(ChatMessage message) => Messages.Add(new ChatMessageViewModel(message));
+    private void OnMessageAdded(ChatMessage message) => Messages.Add(new ChatMessageViewModel(message, SaveCopyAsync));
 
     private void OnLinkChanged(bool connected)
         => LinkText = connected ? "" : "Нет связи с сервером, переподключение…";
@@ -211,6 +219,58 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         finally
         {
             IsSending = false;
+        }
+    }
+
+    private bool CanSendFile() => IsKeyReady && !IsClosed && !string.IsNullOrWhiteSpace(FilePath);
+
+    [RelayCommand(CanExecute = nameof(CanSendFile))]
+    private void SendFile()
+    {
+        if (_conversation is null) return;
+
+        try
+        {
+            _conversation.StartSendFile(FilePath.Trim().Trim('"'), _epoch);
+            FilePath = "";
+            Message = "";
+        }
+        catch (Exception ex)
+        {
+            Show(ex.Message, isError: true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task BrowseAsync()
+    {
+        try
+        {
+            var path = await _dialogs.PickFileAsync();
+            if (path is not null) FilePath = path;
+        }
+        catch (Exception)
+        {
+            Show("Не удалось открыть диалог выбора файла. Введите путь к файлу вручную.", isError: true);
+        }
+    }
+
+    private async Task SaveCopyAsync(FileTransfer transfer)
+    {
+        if (transfer.LocalPath is null) return;
+
+        try
+        {
+            var destination = await _dialogs.PickSavePathAsync(transfer.FileName);
+            if (destination is null) return;
+
+            var source = transfer.LocalPath;
+            await Task.Run(() => File.Copy(source, destination, overwrite: true));
+            Show($"Копия сохранена: {destination}", isError: false);
+        }
+        catch (Exception ex)
+        {
+            Show($"Не удалось сохранить копию: {ex.Message}. Исходный файл лежит здесь: {transfer.LocalPath}", isError: true);
         }
     }
 

@@ -41,6 +41,7 @@ public sealed class AccountStorage : IDisposable
                     .UseSqlite($"Data Source={Path.Combine(directory, "client.db")}")
                     .Options;
 
+                // EnsureCreated не обновляет существующую схему: при её изменении удалите client.db аккаунта.
                 using (var db = new ClientDbContext(options))
                 {
                     db.Database.EnsureCreated();
@@ -60,6 +61,10 @@ public sealed class AccountStorage : IDisposable
         }
     }
 
+    /// <summary>
+    /// EnsureCreated не добавляет таблицы в уже существующую базу, поэтому таблицы, появившиеся позже первой версии
+    /// схемы, создаём здесь (IF NOT EXISTS). Так базы аккаунтов не приходится удалять при обновлении клиента.
+    /// </summary>
     private static void EnsureNewerTables(ClientDbContext db)
     {
         db.Database.ExecuteSqlRaw(
@@ -75,6 +80,18 @@ public sealed class AccountStorage : IDisposable
             """);
         db.Database.ExecuteSqlRaw(
             """CREATE INDEX IF NOT EXISTS "IX_messages_RoomId_SentAtUtc" ON "messages" ("RoomId", "SentAtUtc")""");
+
+        // Столбцы, добавленные позже. У только что созданной базы они уже есть — тогда SQLite ответит «duplicate column».
+        foreach (var column in new[] { "\"FileName\" TEXT NULL", "\"FilePath\" TEXT NULL", "\"FileSize\" INTEGER NULL" })
+        {
+            try
+            {
+                db.Database.ExecuteSqlRaw($"ALTER TABLE \"messages\" ADD COLUMN {column}");
+            }
+            catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+            {
+            }
+        }
     }
 
     public void Close()
@@ -88,10 +105,12 @@ public sealed class AccountStorage : IDisposable
             _lock?.Dispose();
             _lock = null;
 
+            // Пул соединений SQLite держит файл открытым даже после Dispose контекста.
             SqliteConnection.ClearAllPools();
         }
     }
 
+    /// <summary>Занят ли аккаунт другим окном (или другим процессом).</summary>
     public bool IsOpenInAnotherWindow(Guid userId)
     {
         if (CurrentUserId == userId) return false;
