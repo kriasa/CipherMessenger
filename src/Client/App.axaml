@@ -2,14 +2,64 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:src.Client"
              x:Class="src.Client.App"
-             RequestedThemeVariant="Default">
+             RequestedThemeVariant="Dark">
 
   <Application.DataTemplates>
     <local:ViewLocator />
   </Application.DataTemplates>
 
+  <Application.Resources>
+    <LinearGradientBrush x:Key="BrandGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#141B5A" Offset="0" />
+      <GradientStop Color="#2B1B6E" Offset="0.55" />
+      <GradientStop Color="#4A1E8C" Offset="1" />
+    </LinearGradientBrush>
+  </Application.Resources>
+
   <Application.Styles>
-    <FluentTheme />
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#7C5CFF" RegionColor="#14112B" ErrorText="#FF8A8A" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="#D91A1745" />
+      <Setter Property="BorderBrush" Value="#33FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Padding" Value="28" />
+      <Setter Property="BoxShadow" Value="0 12 40 0 #66000000" />
+    </Style>
+
+    <!-- Текст-ссылка -->
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="#B9A6FF" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="TextElement.Foreground" Value="#E0D6FF" />
+    </Style>
+    <Style Selector="Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <Style Selector="Button.subtle">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Opacity" Value="0.45" />
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <Style Selector="Button.subtle:pointerover">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.subtle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#22FFFFFF" />
+    </Style>
   </Application.Styles>
 
 </Application>

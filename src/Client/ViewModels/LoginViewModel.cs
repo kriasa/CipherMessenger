@@ -16,13 +16,12 @@ public sealed partial class LoginViewModel : ViewModelBase
     {
         _auth = auth;
         _navigation = navigation;
-        LoadRecents();
     }
 
-    public ObservableCollection<RecentAccountViewModel> RecentAccounts { get; } = [];
+    public ObservableCollection<string> Suggestions { get; } = [];
 
     [ObservableProperty]
-    private bool _hasRecent;
+    private bool _isSuggestOpen;
 
     [ObservableProperty]
     private string _login = "";
@@ -61,49 +60,6 @@ public sealed partial class LoginViewModel : ViewModelBase
         catch (Exception ex)
         {
             ErrorMessage = GrpcErrorText.Describe(ex);
-            LoadRecents();
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    internal async Task OpenRecentAsync(RecentAccount account)
-    {
-        ErrorMessage = "";
-
-        if (!account.HasSession)
-        {
-            Login = account.Login;
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            switch (await _auth.ResumeAsync(account.UserId))
-            {
-                case RestoreResult.Restored:
-                    _navigation.NavigateTo<MainViewModel>();
-                    return;
-                case RestoreResult.InUse:
-                    ErrorMessage = "Этот аккаунт уже открыт в другом окне приложения.";
-                    break;
-                case RestoreResult.ServerUnavailable:
-                    ErrorMessage = "Сервер недоступен. Проверьте адрес и что сервер запущен.";
-                    break;
-                default:
-                    Login = account.Login;
-                    ErrorMessage = "Сохранённый вход недействителен. Введите пароль.";
-                    break;
-            }
-
-            LoadRecents();
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = GrpcErrorText.Describe(ex);
         }
         finally
         {
@@ -117,12 +73,37 @@ public sealed partial class LoginViewModel : ViewModelBase
     [RelayCommand]
     private void GoToServerSettings() => _navigation.NavigateTo<ConnectionViewModel>();
 
-    private void LoadRecents()
+    partial void OnLoginChanged(string value)
     {
-        RecentAccounts.Clear();
-        foreach (var account in _auth.GetRecentAccounts())
-            RecentAccounts.Add(new RecentAccountViewModel(account, this));
+        if (IsSuggestOpen) RefreshSuggestions();
+    }
 
-        HasRecent = RecentAccounts.Count > 0;
+    public void OpenSuggestions()
+    {
+        RefreshSuggestions();
+        IsSuggestOpen = Suggestions.Count > 0;
+    }
+
+    public void PickSuggestion(string login)
+    {
+        Login = login;
+        IsSuggestOpen = false;
+    }
+
+    private void RefreshSuggestions()
+    {
+        var typed = Login.Trim();
+
+        var matches = _auth.GetRecentAccounts()
+            .Select(a => a.Login)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(l => typed.Length == 0 || l.Contains(typed, StringComparison.OrdinalIgnoreCase))
+            .Where(l => !l.Equals(typed, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        Suggestions.Clear();
+        foreach (var login in matches) Suggestions.Add(login);
+
+        if (Suggestions.Count == 0) IsSuggestOpen = false;
     }
 }
