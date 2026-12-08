@@ -30,6 +30,7 @@
       <Setter Property="Background" Value="#33FFFFFF" />
     </Style>
 
+    <!-- Пузыри сообщений -->
     <Style Selector="Border.bubble">
       <Setter Property="Background" Value="#2A2563" />
       <Setter Property="CornerRadius" Value="16,16,16,4" />
@@ -129,8 +130,8 @@
       </Grid>
     </Border>
 
-    <ScrollViewer x:Name="MessagesScroll" VerticalScrollBarVisibility="Auto" Padding="20,8">
-      <ItemsControl ItemsSource="{Binding Messages}" Margin="0,4">
+    <ScrollViewer x:Name="MessagesScroll" VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Messages}" Margin="20,8,20,16">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
             <Border Classes="bubble" Classes.mine="{Binding IsMine}" Classes.system="{Binding IsSystem}">
