@@ -4,106 +4,170 @@
 
   <UserControl.Styles>
     <Style Selector="TextBlock.error">
-      <Setter Property="Foreground" Value="#C62828" />
+      <Setter Property="Foreground" Value="#FF8A8A" />
     </Style>
     <Style Selector="TextBlock.ok">
-      <Setter Property="Foreground" Value="#2E7D32" />
+      <Setter Property="Foreground" Value="#7BE0A0" />
     </Style>
     <Style Selector="TextBlock.problem">
-      <Setter Property="Foreground" Value="#E65100" />
+      <Setter Property="Foreground" Value="#FFB74D" />
+    </Style>
+
+    <Style Selector="Button.icon">
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="44" />
+      <Setter Property="CornerRadius" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#22FFFFFF" />
+    </Style>
+    <Style Selector="Button.icon:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#33FFFFFF" />
     </Style>
 
     <Style Selector="Border.bubble">
-      <Setter Property="Background" Value="#33808080" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="Background" Value="#2A2563" />
+      <Setter Property="CornerRadius" Value="16,16,16,4" />
+      <Setter Property="Padding" Value="12,8" />
       <Setter Property="Margin" Value="0,3" />
       <Setter Property="HorizontalAlignment" Value="Left" />
-      <Setter Property="MaxWidth" Value="480" />
+      <Setter Property="MaxWidth" Value="520" />
     </Style>
     <Style Selector="Border.bubble.mine">
-      <Setter Property="Background" Value="#334A90E2" />
+      <Setter Property="Background" Value="#5B3FD6" />
+      <Setter Property="CornerRadius" Value="16,16,4,16" />
       <Setter Property="HorizontalAlignment" Value="Right" />
     </Style>
     <Style Selector="Border.bubble.system">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
+
+    <Style Selector="Ellipse.dot">
+      <Setter Property="Fill" Value="#80FFFFFF" />
+    </Style>
+    <Style Selector="Ellipse.dot.online">
+      <Setter Property="Fill" Value="#5CE08A" />
+    </Style>
   </UserControl.Styles>
 
-  <DockPanel Margin="16">
+  <DockPanel>
 
-    <StackPanel DockPanel.Dock="Top" Spacing="4">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="22" FontWeight="SemiBold"
-                   VerticalAlignment="Center" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-          <Button Content="Обновить ключ" Command="{Binding RestartKeyCommand}" />
-          <Button Content="Закрыть чат" Command="{Binding CloseRoomCommand}" />
-          <Button Content="Назад" Command="{Binding BackCommand}" />
+    <Border DockPanel.Dock="Top" Classes="header" Padding="12,12,20,12">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+
+        <Button Grid.Column="0" Classes="icon" Command="{Binding BackCommand}" ToolTip.Tip="К списку чатов"
+                Margin="0,0,8,0" VerticalAlignment="Center">
+          <Path Width="22" Height="22" Stretch="Uniform" Fill="White"
+                Data="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+        </Button>
+
+        <Grid Grid.Column="1" Width="48" Height="48" Margin="0,0,12,0" VerticalAlignment="Center">
+          <Border Classes="avatar" CornerRadius="24" Background="#7C5CFF">
+            <TextBlock Text="{Binding PeerInitial}" FontSize="22" FontWeight="SemiBold"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <Border CornerRadius="24" ClipToBounds="True" IsVisible="{Binding HasIcon}">
+            <Image Source="{Binding Icon}" Stretch="UniformToFill" />
+          </Border>
+        </Grid>
+
+        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+          <TextBlock Text="{Binding PeerLogin}" FontSize="20" FontWeight="Bold" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Ellipse Classes="dot" Classes.online="{Binding PeerOnline}" Width="8" Height="8" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding PeerText}" FontSize="12" Opacity="0.85" />
+          </StackPanel>
+          <TextBlock Text="{Binding CipherText}" FontSize="11" Opacity="0.6" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="Обновить ключ" Command="{Binding RestartKeyCommand}" CornerRadius="10" Padding="14,8" />
+          <Button Content="Закрыть чат" Command="{Binding CloseRoomCommand}" CornerRadius="10" Padding="14,8" />
         </StackPanel>
       </Grid>
-      <TextBlock Text="{Binding CipherText}" Opacity="0.7" FontSize="12" />
-      <TextBlock Text="{Binding PeerText}" FontSize="12" />
-      <TextBlock Text="{Binding KeyText}" TextWrapping="Wrap" FontSize="12"
-                 Classes.ok="{Binding IsKeyReady}" Classes.problem="{Binding IsKeyProblem}" />
-      <TextBlock Text="{Binding LinkText}" Foreground="#E65100" FontSize="12" />
-      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding IsError}" />
-    </StackPanel>
+    </Border>
 
-    <!-- Ввод -->
-    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
-      <TextBox Grid.Column="0" Text="{Binding Draft}" Watermark="Сообщение" MaxLength="20000">
-        <TextBox.KeyBindings>
-          <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />
-        </TextBox.KeyBindings>
-      </TextBox>
-      <Button Grid.Column="1" Content="Отправить" Command="{Binding SendCommand}" Margin="8,0,0,0" />
-    </Grid>
+    <Border DockPanel.Dock="Top" Background="#181540" Padding="20,6">
+      <StackPanel Spacing="2">
+        <TextBlock Text="{Binding KeyText}" TextWrapping="Wrap" FontSize="12"
+                   Classes.ok="{Binding IsKeyReady}" Classes.problem="{Binding IsKeyProblem}" />
+        <TextBlock Text="{Binding LinkText}" Foreground="#FFB74D" FontSize="12"
+                   IsVisible="{Binding LinkText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="#B9A6FF"
+                   Classes.error="{Binding IsError}"
+                   IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </Border>
 
-    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto" Margin="0,8,0,0">
-      <TextBox Grid.Column="0" Text="{Binding FilePath}" Watermark="Путь к файлу для отправки">
-        <TextBox.KeyBindings>
-          <KeyBinding Gesture="Enter" Command="{Binding SendFileCommand}" />
-        </TextBox.KeyBindings>
-      </TextBox>
-      <Button Grid.Column="1" Content="Обзор…" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
-      <Button Grid.Column="2" Content="Отправить файл" Command="{Binding SendFileCommand}" Margin="8,0,0,0" />
-    </Grid>
+    <Border DockPanel.Dock="Bottom" Background="#181540" Padding="12,10">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Button Grid.Column="0" Classes="icon" Command="{Binding AttachFileCommand}" ToolTip.Tip="Прикрепить файл"
+                Margin="0,0,8,0" VerticalAlignment="Center">
+          <Path Width="24" Height="24" Stretch="Uniform" Fill="#C9BEFF"
+                Data="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z" />
+        </Button>
 
-    <Border BorderThickness="0,1" BorderBrush="#33808080" Margin="0,8">
-      <ScrollViewer x:Name="MessagesScroll" VerticalScrollBarVisibility="Auto">
-        <ItemsControl ItemsSource="{Binding Messages}" Margin="0,4">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border Classes="bubble" Classes.mine="{Binding IsMine}" Classes.system="{Binding IsSystem}">
-                <StackPanel>
-                  <TextBlock Text="{Binding Header}" Opacity="0.6" FontSize="11" IsVisible="{Binding !IsSystem}" />
-                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap" IsVisible="{Binding !IsFile}" />
+        <TextBox Grid.Column="1" Text="{Binding Draft}" Watermark="Сообщение" MaxLength="200000"
+                 MinHeight="44" CornerRadius="22" Padding="16,10" VerticalContentAlignment="Center">
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
 
-                  <StackPanel Spacing="4" IsVisible="{Binding IsFile}">
-                    <Image Source="{Binding Preview}" IsVisible="{Binding HasPreview}"
-                           MaxWidth="360" MaxHeight="300" Stretch="Uniform" HorizontalAlignment="Left" />
+        <Button Grid.Column="2" Classes="accent" Command="{Binding SendCommand}" ToolTip.Tip="Отправить"
+                Width="44" Height="44" CornerRadius="22" Padding="0" Margin="8,0,0,0"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Center">
+          <Path Width="22" Height="22" Stretch="Uniform" Fill="White"
+                Data="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <ScrollViewer x:Name="MessagesScroll" VerticalScrollBarVisibility="Auto" Padding="20,8">
+      <ItemsControl ItemsSource="{Binding Messages}" Margin="0,4">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Classes="bubble" Classes.mine="{Binding IsMine}" Classes.system="{Binding IsSystem}">
+              <StackPanel Spacing="4">
+
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" IsVisible="{Binding !IsFile}" />
+
+                <StackPanel Spacing="6" IsVisible="{Binding IsFile}">
+                  <Border CornerRadius="12" ClipToBounds="True" HorizontalAlignment="Left" IsVisible="{Binding HasPreview}">
+                    <Image Source="{Binding Preview}" MaxWidth="360" MaxHeight="300" Stretch="Uniform" />
+                  </Border>
+
+                  <StackPanel Spacing="4" IsVisible="{Binding ShowFileInfo}">
                     <TextBlock Text="{Binding Transfer.FileName}" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <ProgressBar Minimum="0" Maximum="100" Value="{Binding Transfer.Percent}"
                                  IsVisible="{Binding Transfer.IsRunning}" />
-                    <TextBlock Text="{Binding Transfer.StatusText}" FontSize="12" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Button Content="Отменить" Command="{Binding CancelCommand}"
-                              IsVisible="{Binding Transfer.IsRunning}" />
-                      <Button Content="Сохранить копию…" Command="{Binding SaveCopyCommand}"
-                              IsVisible="{Binding Transfer.CanSaveCopy}" />
-                      <Button Content="Повторить" Command="{Binding RetryCommand}"
-                              IsVisible="{Binding Transfer.CanRetry}" />
-                    </StackPanel>
+                    <TextBlock Text="{Binding Transfer.StatusText}" FontSize="12" Opacity="0.8" TextWrapping="Wrap" />
+                  </StackPanel>
+
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Отменить" Command="{Binding CancelCommand}"
+                            IsVisible="{Binding Transfer.IsRunning}" CornerRadius="8" />
+                    <Button Content="Скачать" Command="{Binding SaveCopyCommand}"
+                            IsVisible="{Binding Transfer.CanSaveCopy}" CornerRadius="8" />
+                    <Button Content="Повторить" Command="{Binding RetryCommand}"
+                            IsVisible="{Binding Transfer.CanRetry}" CornerRadius="8" />
                   </StackPanel>
                 </StackPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-    </Border>
+
+                <TextBlock Text="{Binding Header}" Opacity="0.55" FontSize="11" HorizontalAlignment="Right"
+                           IsVisible="{Binding !IsSystem}" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
 
   </DockPanel>
 

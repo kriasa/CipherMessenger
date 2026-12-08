@@ -43,6 +43,12 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
     public ObservableCollection<ChatMessageViewModel> Messages { get; } = [];
 
     [ObservableProperty] private string _title = "Комната";
+    [ObservableProperty] private string _peerLogin = "";
+    [ObservableProperty] private string _peerInitial = "?";
+    [ObservableProperty] private bool _peerOnline;
+
+    public Avalonia.Media.Imaging.Bitmap? Icon => Infrastructure.AppIcons.Chat;
+    public bool HasIcon => Icon is not null;
     [ObservableProperty] private string _cipherText = "";
     [ObservableProperty] private string _peerText = "";
     [ObservableProperty] private string _keyText = "Подключение…";
@@ -51,19 +57,15 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
-    [NotifyCanExecuteChangedFor(nameof(SendFileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AttachFileCommand))]
     private bool _isKeyReady;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RestartKeyCommand))]
     [NotifyCanExecuteChangedFor(nameof(CloseRoomCommand))]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
-    [NotifyCanExecuteChangedFor(nameof(SendFileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AttachFileCommand))]
     private bool _isClosed;
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SendFileCommand))]
-    private string _filePath = "";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
@@ -147,6 +149,9 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
     private void ShowRoom(RoomInfo room)
     {
         Title = $"Чат с {room.Peer.Login}";
+        PeerLogin = room.Peer.Login;
+        PeerInitial = room.Peer.Login.Length > 0 ? room.Peer.Login[..1].ToUpperInvariant() : "?";
+        PeerOnline = room.Peer.Connected;
         CipherText = CipherDescription.Describe(room.Cipher);
         PeerText = room.Peer.Connected ? "Собеседник в сети" : "Собеседник не в комнате";
         IsClosed = room.State != RoomState.Open;
@@ -239,36 +244,26 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private bool CanSendFile() => IsKeyReady && !IsClosed && !string.IsNullOrWhiteSpace(FilePath);
+    private bool CanAttach() => IsKeyReady && !IsClosed;
 
-    [RelayCommand(CanExecute = nameof(CanSendFile))]
-    private void SendFile()
+    [RelayCommand(CanExecute = nameof(CanAttach))]
+    private async Task AttachFileAsync()
     {
         if (_conversation is null) return;
 
         try
         {
-            _conversation.StartSendFile(FilePath.Trim().Trim('"'), _epoch);
-            FilePath = "";
+            var path = await _dialogs.PickFileAsync();
+            if (path is null) return;
+
+            _conversation.StartSendFile(path, _epoch);
             Message = "";
         }
         catch (Exception ex)
         {
-            Show(ex.Message, isError: true);
-        }
-    }
-
-    [RelayCommand]
-    private async Task BrowseAsync()
-    {
-        try
-        {
-            var path = await _dialogs.PickFileAsync();
-            if (path is not null) FilePath = path;
-        }
-        catch (Exception)
-        {
-            Show("Не удалось открыть диалог выбора файла. Введите путь к файлу вручную.", isError: true);
+            Show(ex is InvalidOperationException or IOException
+                ? ex.Message
+                : "Не удалось выбрать или открыть файл: " + ex.Message, isError: true);
         }
     }
 

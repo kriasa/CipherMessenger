@@ -61,9 +61,9 @@ public sealed partial class FileTransfer(Guid messageId, bool isOutgoing, string
     public string StatusText => State switch
     {
         TransferState.Running => $"{Phase}… {Percent:0}%",
-        TransferState.Done when IsOutgoing => $"Отправлено ({FormatSize(Size)})",
+        TransferState.Done when IsOutgoing => $"Отправлено, {FormatSize(Size)}",
         TransferState.Done when LocalPath is null => "Файл больше не доступен на этом компьютере",
-        TransferState.Done => $"Получено ({FormatSize(Size)}): {LocalPath}",
+        TransferState.Done => $"Получено, {FormatSize(Size)}",
         TransferState.Cancelled => Error.Length > 0 ? Error : "Отменено",
         _ => $"Ошибка: {Error}"
     };

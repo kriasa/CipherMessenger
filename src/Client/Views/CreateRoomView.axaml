@@ -3,51 +3,77 @@
              x:Class="src.Client.Views.CreateRoomView">
 
   <UserControl.Styles>
-    <Style Selector="TextBlock.error">
-      <Setter Property="Foreground" Value="#C62828" />
+    <Style Selector="TextBlock.field">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Opacity" Value="0.75" />
+      <Setter Property="Margin" Value="2,6,0,0" />
     </Style>
   </UserControl.Styles>
 
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Width="420" Spacing="8" HorizontalAlignment="Center" Margin="0,16">
-      <TextBlock Text="Новый секретный чат" FontSize="24" FontWeight="SemiBold" />
-      <TextBlock Text="{Binding PeerLogin, StringFormat='С пользователем {0}'}" Opacity="0.7" />
+  <DockPanel>
 
-      <TextBlock Text="Алгоритм" Margin="0,8,0,0" />
-      <ComboBox ItemsSource="{Binding Algorithms}" SelectedItem="{Binding SelectedAlgorithm}"
-                HorizontalAlignment="Stretch" />
+    <!-- Цветная шапка -->
+    <Border DockPanel.Dock="Top" Classes="header">
+      <Grid ColumnDefinitions="Auto,*">
+        <Button Grid.Column="0" Content="← Назад" Command="{Binding BackCommand}" Padding="16,8" CornerRadius="10"
+                Margin="0,0,16,0" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+          <TextBlock Text="Новый секретный чат" FontSize="28" FontWeight="Bold" />
+          <TextBlock Text="{Binding PeerLogin, StringFormat='С пользователем {0}'}" Opacity="0.7" />
+        </StackPanel>
+      </Grid>
+    </Border>
 
-      <StackPanel Spacing="8" IsVisible="{Binding IsRc5}">
-        <TextBlock Text="Размер слова (w)" />
-        <ComboBox ItemsSource="{Binding WordSizes}" SelectedItem="{Binding SelectedWordSize}"
-                  HorizontalAlignment="Stretch" />
-        <TextBlock Text="Число раундов (r, 1–255)" />
-        <TextBox Text="{Binding RoundsText}" />
-        <TextBlock Text="Длина ключа (b, байт, 1–255)" />
-        <TextBox Text="{Binding Rc5KeySizeText}" />
-      </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <Border Classes="row" Width="460" HorizontalAlignment="Center" Padding="24" Margin="16,24">
+        <StackPanel Spacing="6">
+          <TextBlock Text="Настройки шифрования" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,6" />
 
-      <StackPanel Spacing="8" IsVisible="{Binding IsTwofish}">
-        <TextBlock Text="Длина ключа" />
-        <ComboBox ItemsSource="{Binding TwofishKeySizes}" SelectedItem="{Binding SelectedTwofishKeySize}"
-                  HorizontalAlignment="Stretch" />
-      </StackPanel>
+          <TextBlock Classes="field" Text="Алгоритм" />
+          <ComboBox ItemsSource="{Binding Algorithms}" SelectedItem="{Binding SelectedAlgorithm}"
+                    HorizontalAlignment="Stretch" MinHeight="40" CornerRadius="10" />
 
-      <TextBlock Text="Режим шифрования" />
-      <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" HorizontalAlignment="Stretch" />
+          <StackPanel Spacing="6" IsVisible="{Binding IsRc5}">
+            <TextBlock Classes="field" Text="Размер слова (w)" />
+            <ComboBox ItemsSource="{Binding WordSizes}" SelectedItem="{Binding SelectedWordSize}"
+                      HorizontalAlignment="Stretch" MinHeight="40" CornerRadius="10" />
+            <TextBlock Classes="field" Text="Число раундов (r, 1–255)" />
+            <TextBox Text="{Binding RoundsText}" MinHeight="40" CornerRadius="10" />
+            <TextBlock Classes="field" Text="Длина ключа (b, байт, 1–255)" />
+            <TextBox Text="{Binding Rc5KeySizeText}" MinHeight="40" CornerRadius="10" />
+          </StackPanel>
 
-      <TextBlock Text="Набивка" />
-      <ComboBox ItemsSource="{Binding Paddings}" SelectedItem="{Binding SelectedPadding}"
-                HorizontalAlignment="Stretch" />
+          <StackPanel Spacing="6" IsVisible="{Binding IsTwofish}">
+            <TextBlock Classes="field" Text="Длина ключа" />
+            <ComboBox ItemsSource="{Binding TwofishKeySizes}" SelectedItem="{Binding SelectedTwofishKeySize}"
+                      HorizontalAlignment="Stretch" MinHeight="40" CornerRadius="10" />
+          </StackPanel>
 
-      <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
-        <Button Content="Создать" Command="{Binding CreateCommand}" />
-        <Button Content="Назад" Command="{Binding BackCommand}" />
-        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Width="100" />
-      </StackPanel>
+          <TextBlock Classes="field" Text="Режим шифрования" />
+          <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}"
+                    HorizontalAlignment="Stretch" MinHeight="40" CornerRadius="10" />
 
-      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding IsError}" />
-    </StackPanel>
-  </ScrollViewer>
+          <TextBlock Classes="field" Text="Набивка" />
+          <ComboBox ItemsSource="{Binding Paddings}" SelectedItem="{Binding SelectedPadding}"
+                    HorizontalAlignment="Stretch" MinHeight="40" CornerRadius="10" />
+
+          <Button Classes="accent" Content="Создать чат" Command="{Binding CreateCommand}"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Height="48" FontSize="16" FontWeight="SemiBold" CornerRadius="10" Margin="0,14,0,0" />
+          <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" TextAlignment="Center" Foreground="#B9A6FF"
+                     Classes.error="{Binding IsError}"
+                     IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock.Styles>
+              <Style Selector="TextBlock.error">
+                <Setter Property="Foreground" Value="#FF8A8A" />
+              </Style>
+            </TextBlock.Styles>
+          </TextBlock>
+        </StackPanel>
+      </Border>
+    </ScrollViewer>
+  </DockPanel>
 
 </UserControl>

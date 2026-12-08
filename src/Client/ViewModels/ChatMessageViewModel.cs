@@ -31,10 +31,9 @@ public sealed partial class ChatMessageViewModel : ObservableObject
         Transfer = message.Transfer;
         Header = message.IsSystem
             ? ""
-            : $"{(message.IsMine ? "Вы" : message.Sender)}, " +
-              (message.SentAtLocal.Date == DateTime.Today
-                  ? message.SentAtLocal.ToString("HH:mm")
-                  : message.SentAtLocal.ToString("dd.MM HH:mm"));
+            : message.SentAtLocal.Date == DateTime.Today
+                ? message.SentAtLocal.ToString("HH:mm")
+                : message.SentAtLocal.ToString("dd.MM HH:mm");
 
         if (Transfer is not null)
         {
@@ -57,9 +56,11 @@ public sealed partial class ChatMessageViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPreview))]
+    [NotifyPropertyChangedFor(nameof(ShowFileInfo))]
     private Bitmap? _preview;
 
     public bool HasPreview => Preview is not null;
+    public bool ShowFileInfo => !HasPreview;
 
     private async Task TryLoadPreviewAsync()
     {
