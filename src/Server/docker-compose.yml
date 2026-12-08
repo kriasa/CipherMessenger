@@ -10,26 +10,51 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  rabbitmq:
+  rabbitmq1: &rabbitmq
     image: rabbitmq:4-management
-    environment:
+    hostname: rabbitmq1
+    environment: &rabbitmq-env
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
     ports:
       - "5672:5672"
-      - "15672:15672" # http://localhost:15672
+      - "15672:15672"
     volumes:
-      - rabbitdata:/var/lib/rabbitmq
-    healthcheck:
+      - ./rabbitmq/cluster.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+      - rabbitdata1:/var/lib/rabbitmq
+    healthcheck: &rabbitmq-health
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
-      retries: 10
+      retries: 12
+
+  rabbitmq2:
+    <<: *rabbitmq
+    hostname: rabbitmq2
+    environment: *rabbitmq-env
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - ./rabbitmq/cluster.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+      - rabbitdata2:/var/lib/rabbitmq
+
+  rabbitmq3:
+    <<: *rabbitmq
+    hostname: rabbitmq3
+    environment: *rabbitmq-env
+    ports:
+      - "5674:5672"
+      - "15674:15672"
+    volumes:
+      - ./rabbitmq/cluster.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+      - rabbitdata3:/var/lib/rabbitmq
 
   server:
     build:
@@ -38,15 +63,22 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      rabbitmq:
+      rabbitmq1:
+        condition: service_healthy
+      rabbitmq2:
+        condition: service_healthy
+      rabbitmq3:
         condition: service_healthy
     ports:
       - "5000:5000"
     environment:
+      ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
       RabbitMq__UserName: ${RABBITMQ_USER}
       RabbitMq__Password: ${RABBITMQ_PASSWORD}
 
 volumes:
   pgdata:
-  rabbitdata:
+  rabbitdata1:
+  rabbitdata2:
+  rabbitdata3:

@@ -18,15 +18,22 @@ public sealed class RabbitMqOptions
 {
     public const string Section = "RabbitMq";
 
-    [Required] 
+    [Required]
     public string HostName { get; set; } = "localhost";
-    [Range(1, 65535)] 
+
+    [Range(1, 65535)]
     public int Port { get; set; } = 5672;
-    [Required] 
+
+    public List<string> Hosts { get; set; } = [];
+
+    [RegularExpression("^(classic|quorum)$", ErrorMessage = "QueueType: classic или quorum")]
+    public string QueueType { get; set; } = "quorum";
+    
+    [Required]
     public string UserName { get; set; } = "";
-    [Required] 
+    [Required]
     public string Password { get; set; } = "";
-    [Required] 
+    [Required]
     public string VirtualHost { get; set; } = "/";
 
     [Range(1, 525600)]

@@ -26,6 +26,7 @@ public sealed class RabbitMqFragmentBroker(IOptions<RabbitMqOptions> options, IL
         {
             var channel = await GetPublishChannelAsync(ct);
             await DeclareQueueAsync(channel, queue, ct);
+
             await channel.BasicPublishAsync(
                 exchange: string.Empty,
                 routingKey: queue,
@@ -112,7 +113,9 @@ public sealed class RabbitMqFragmentBroker(IOptions<RabbitMqOptions> options, IL
             var connection = await GetConnectionAsync(ct);
             await using var channel = await connection.CreateChannelAsync(cancellationToken: ct);
             foreach (var userId in userIds)
+            {
                 await channel.QueueDeleteAsync(QueueName(roomId, userId), ifUnused: false, ifEmpty: false, cancellationToken: ct);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not AppException)
         {
@@ -144,16 +147,40 @@ public sealed class RabbitMqFragmentBroker(IOptions<RabbitMqOptions> options, IL
         }
     }
 
-    private static string QueueName(Guid roomId, Guid userId) => $"room.{roomId:N}.{userId:N}";
+    private bool IsQuorum => _options.QueueType == "quorum";
+
+    private string QueueName(Guid roomId, Guid userId) => IsQuorum ? $"room.q.{roomId:N}.{userId:N}" : $"room.{roomId:N}.{userId:N}";
 
     private Task DeclareQueueAsync(IChannel channel, string queue, CancellationToken ct)
-        => channel.QueueDeclareAsync(
+    {
+        var arguments = new Dictionary<string, object?>
+        {
+            ["x-expires"] = _options.QueueExpiresMinutes * 60_000
+        };
+
+        if (IsQuorum) arguments["x-queue-type"] = "quorum";
+
+        return channel.QueueDeclareAsync(
             queue,
             durable: true,
             exclusive: false,
             autoDelete: false,
-            arguments: new Dictionary<string, object?> { ["x-expires"] = _options.QueueExpiresMinutes * 60_000 },
+            arguments: arguments,
             cancellationToken: ct);
+    }
+
+    private IReadOnlyList<AmqpTcpEndpoint> Endpoints()
+    {
+        if (_options.Hosts.Count == 0) return [new AmqpTcpEndpoint(_options.HostName, _options.Port)];
+
+        return _options.Hosts.Select(entry =>
+        {
+            var colon = entry.LastIndexOf(':');
+            return colon > 0 && int.TryParse(entry[(colon + 1)..], out var port)
+                ? new AmqpTcpEndpoint(entry[..colon], port)
+                : new AmqpTcpEndpoint(entry, _options.Port);
+        }).ToList();
+    }
 
     private async Task<IConnection> GetConnectionAsync(CancellationToken ct)
     {
@@ -166,16 +193,14 @@ public sealed class RabbitMqFragmentBroker(IOptions<RabbitMqOptions> options, IL
 
             var factory = new ConnectionFactory
             {
-                HostName = _options.HostName,
-                Port = _options.Port,
                 UserName = _options.UserName,
                 Password = _options.Password,
                 VirtualHost = _options.VirtualHost,
                 AutomaticRecoveryEnabled = true
             };
 
-            _connection = await factory.CreateConnectionAsync("chat-server", ct);
-            logger.LogInformation("Подключено к RabbitMQ {Host}:{Port}", _options.HostName, _options.Port);
+            _connection = await factory.CreateConnectionAsync(Endpoints(), "chat-server", ct);
+            logger.LogInformation("Подключено к RabbitMQ {Endpoint}, очереди: {QueueType}",_connection.Endpoint, _options.QueueType);
             return _connection;
         }
         finally
@@ -193,16 +218,18 @@ public sealed class RabbitMqFragmentBroker(IOptions<RabbitMqOptions> options, IL
         }
 
         var connection = await GetConnectionAsync(ct);
-        _publishChannel = await connection.CreateChannelAsync(
-            new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
-            ct);
+        _publishChannel = await connection.CreateChannelAsync(new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),ct);
         return _publishChannel;
     }
 
     private async Task DisposeQuietlyAsync(IChannel channel)
     {
-        try { await channel.DisposeAsync(); }
-        catch (Exception ex) { logger.LogDebug(ex, "Ошибка при закрытии канала RabbitMQ"); }
+        try { 
+            await channel.DisposeAsync(); 
+        }
+        catch (Exception ex) { 
+            logger.LogDebug(ex, "Ошибка при закрытии канала RabbitMQ"); 
+        }
     }
 
     private AppException Unavailable(Exception ex, string action)
