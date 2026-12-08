@@ -4,9 +4,11 @@
 
   <Grid Background="{DynamicResource BrandGradient}">
 
-    <Button Classes="subtle" Content="⚙" Command="{Binding GoToServerSettingsCommand}"
-            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12"
-            ToolTip.Tip="Настройки сервера" />
+    <Grid.Styles>
+      <Style Selector="ListBoxItem">
+        <Setter Property="Focusable" Value="False" />
+      </Style>
+    </Grid.Styles>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <Border Classes="card" Width="380" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16,32">
@@ -18,13 +20,11 @@
           </StackPanel>
 
           <TextBox x:Name="LoginBox" Text="{Binding Login}" Watermark="Логин" MinHeight="46" CornerRadius="10" />
-          <Popup x:Name="SuggestPopup" IsOpen="{Binding IsSuggestOpen, Mode=TwoWay}"
-                 PlacementTarget="{Binding #LoginBox}" Placement="Bottom"
-                 IsLightDismissEnabled="True" MinWidth="{Binding #LoginBox.Bounds.Width}">
-            <Border Background="#FF231F58" BorderBrush="#44FFFFFF" BorderThickness="1" CornerRadius="10" Padding="4">
-              <ListBox x:Name="SuggestList" ItemsSource="{Binding Suggestions}" MaxHeight="180" Background="Transparent" />
-            </Border>
-          </Popup>
+          <Border IsVisible="{Binding IsSuggestOpen}" Background="#231F58" BorderBrush="#44FFFFFF"
+                  BorderThickness="1" CornerRadius="10" Padding="4" Margin="0,-8,0,0">
+            <ListBox x:Name="SuggestList" ItemsSource="{Binding Suggestions}" MaxHeight="150"
+                     Background="Transparent" Focusable="False" />
+          </Border>
 
           <TextBox x:Name="PasswordBox" Text="{Binding Password}" PasswordChar="●" Watermark="Пароль"
                    Classes="revealPasswordButton" MinHeight="46" CornerRadius="10">
@@ -49,6 +49,10 @@
         </StackPanel>
       </Border>
     </ScrollViewer>
+
+    <Button Classes="subtle" Content="⚙" Command="{Binding GoToServerSettingsCommand}"
+            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12"
+            ToolTip.Tip="Настройки сервера" />
   </Grid>
 
 </UserControl>

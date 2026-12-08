@@ -24,15 +24,13 @@
     </FluentTheme>
 
     <Style Selector="Border.card">
-      <Setter Property="Background" Value="#D91A1745" />
+      <Setter Property="Background" Value="#1A1745" />
       <Setter Property="BorderBrush" Value="#33FFFFFF" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="18" />
       <Setter Property="Padding" Value="28" />
-      <Setter Property="BoxShadow" Value="0 12 40 0 #66000000" />
     </Style>
 
-    <!-- Текст-ссылка -->
     <Style Selector="Button.link">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />

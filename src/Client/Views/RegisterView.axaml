@@ -2,35 +2,50 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="src.Client.Views.RegisterView">
 
-  <UserControl.Styles>
-    <Style Selector="TextBlock.error">
-      <Setter Property="Foreground" Value="#C62828" />
-    </Style>
-  </UserControl.Styles>
+  <Grid Background="{DynamicResource BrandGradient}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <Border Classes="card" Width="380" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16,32">
+        <StackPanel Spacing="14">
 
-  <StackPanel Width="360" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
-    <TextBlock Text="Регистрация" FontSize="24" FontWeight="SemiBold" />
+          <StackPanel Spacing="4" Margin="0,0,0,8">
+            <TextBlock Text="Регистрация" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text="Создайте новый аккаунт" Opacity="0.65" HorizontalAlignment="Center" />
+          </StackPanel>
 
-    <TextBlock Text="Логин (3–32 символа: A-Z a-z 0-9 _ . -)" />
-    <TextBox Text="{Binding Login}" />
+          <StackPanel Spacing="4">
+            <TextBox Text="{Binding Login}" Watermark="Логин" MinHeight="46" CornerRadius="10" />
+            <TextBlock Text="3–32 символа: A-Z a-z 0-9 _ . -" Opacity="0.5" FontSize="12" Margin="4,0,0,0" />
+          </StackPanel>
 
-    <TextBlock Text="Пароль (8–128 символов)" />
-    <TextBox Text="{Binding Password}" PasswordChar="●" />
+          <StackPanel Spacing="4">
+            <TextBox Text="{Binding Password}" PasswordChar="●" Watermark="Пароль"
+                     Classes="revealPasswordButton" MinHeight="46" CornerRadius="10" />
+            <TextBlock Text="8–128 символов" Opacity="0.5" FontSize="12" Margin="4,0,0,0" />
+          </StackPanel>
 
-    <TextBlock Text="Повторите пароль" />
-    <TextBox Text="{Binding ConfirmPassword}" PasswordChar="●">
-      <TextBox.KeyBindings>
-        <KeyBinding Gesture="Enter" Command="{Binding RegisterCommand}" />
-      </TextBox.KeyBindings>
-    </TextBox>
+          <TextBox Text="{Binding ConfirmPassword}" PasswordChar="●" Watermark="Повторите пароль"
+                   Classes="revealPasswordButton" MinHeight="46" CornerRadius="10">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding RegisterCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
 
-    <Button Content="Создать аккаунт" Command="{Binding RegisterCommand}"
-            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+          <Button Classes="accent" Content="Создать аккаунт" Command="{Binding RegisterCommand}"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Height="48" FontSize="16" FontWeight="SemiBold" CornerRadius="10" Margin="0,6,0,0" />
+          <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
 
-    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Classes="error" />
+          <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" TextAlignment="Center" Foreground="#FF8A8A"
+                     IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
 
-    <Button Content="Назад ко входу" Command="{Binding BackCommand}" />
-  </StackPanel>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2">
+            <TextBlock Text="Уже есть аккаунт?" Opacity="0.65" FontSize="13" VerticalAlignment="Center" />
+            <Button Classes="link" Content="Войти" Command="{Binding BackCommand}" />
+          </StackPanel>
+
+        </StackPanel>
+      </Border>
+    </ScrollViewer>
+  </Grid>
 
 </UserControl>

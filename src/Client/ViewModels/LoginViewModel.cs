@@ -86,8 +86,8 @@ public sealed partial class LoginViewModel : ViewModelBase
 
     public void PickSuggestion(string login)
     {
-        Login = login;
         IsSuggestOpen = false;
+        Login = login;
     }
 
     private void RefreshSuggestions()
