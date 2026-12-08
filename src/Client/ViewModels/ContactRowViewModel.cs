@@ -4,11 +4,13 @@ using src.Contracts;
 
 namespace src.Client.ViewModels;
 
-public sealed partial class ContactRowViewModel(ContactInfo info, MainViewModel owner) : ObservableObject
+public sealed partial class ContactRowViewModel(ContactInfo info, ContactsViewModel owner) : ObservableObject
 {
     public Guid UserId { get; } = Guid.Parse(info.UserId);
 
     public string Login { get; } = info.Login;
+
+    public string Initial { get; } = info.Login.Length > 0 ? info.Login[..1].ToUpperInvariant() : "?";
 
     public string Since { get; } = info.SinceUtc.ToDateTime().ToLocalTime().ToString("g");
 

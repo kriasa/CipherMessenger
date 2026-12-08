@@ -1,5 +1,7 @@
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using src.Client.Infrastructure;
 using src.Client.Services;
 using src.Contracts;
 
@@ -10,6 +12,12 @@ public sealed partial class RoomRowViewModel(RoomInfo info, MainViewModel owner)
     public Guid RoomId { get; } = Guid.Parse(info.RoomId);
 
     public string PeerLogin { get; } = info.Peer.Login;
+
+    public string Initial { get; } = info.Peer.Login.Length > 0 ? info.Peer.Login[..1].ToUpperInvariant() : "?";
+
+    public Bitmap? Icon => AppIcons.Chat;
+
+    public bool HasIcon => Icon is not null;
 
     public string Cipher { get; } = CipherDescription.Describe(info.Cipher);
 

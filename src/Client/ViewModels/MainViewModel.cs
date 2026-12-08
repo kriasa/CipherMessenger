@@ -25,7 +25,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public MainViewModel(
         SessionState session, AccountService account, NavigationService navigation,
-        ContactBook contacts, EventStreamService events, RoomBook rooms, KeyExchangeService keys, ChatHistory history)
+        ContactBook contacts, EventStreamService events, RoomBook rooms, KeyExchangeService keys,
+        ChatHistory history)
     {
         _session = session;
         _account = account;
@@ -43,70 +44,32 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ = RefreshAsync();
     }
 
-    public string Greeting => $"Здравствуйте, {_session.Login}!";
+    public string UserLogin => $"Вы вошли как {_session.Login}";
 
-    public ObservableCollection<ContactRowViewModel> Incoming { get; } = [];
-    public ObservableCollection<ContactRowViewModel> Accepted { get; } = [];
-    public ObservableCollection<ContactRowViewModel> Outgoing { get; } = [];
     public ObservableCollection<RoomRowViewModel> Rooms { get; } = [];
 
-    [ObservableProperty] private bool _hasIncoming;
-    [ObservableProperty] private bool _hasAccepted;
-    [ObservableProperty] private bool _hasOutgoing;
     [ObservableProperty] private bool _hasRooms;
 
     [ObservableProperty] private bool _isOnline;
 
-    [ObservableProperty] private string _newContactLogin = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ContactsButtonText))]
+    private int _incomingCount;
+
+    public string ContactsButtonText => IncomingCount > 0 ? $"Контакты ({IncomingCount})" : "Контакты";
 
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private bool _isError;
 
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SendRequestCommand))]
-    private bool _isSending;
+    internal void OpenRoom(Guid roomId)
+        => _navigation.NavigateWith<RoomViewModel>(roomId);
 
-    private bool CanSend() => !IsSending;
-
-    [RelayCommand(CanExecute = nameof(CanSend))]
-    private async Task SendRequestAsync()
-    {
-        var login = NewContactLogin.Trim();
-        if (login.Length == 0)
-        {
-            Show("Введите логин пользователя.", isError: true);
-            return;
-        }
-
-        IsSending = true;
-        try
-        {
-            await _contacts.SendRequestAsync(login);
-            NewContactLogin = "";
-            Show($"Запрос отправлен пользователю {login}.", isError: false);
-            await RefreshAsync();
-        }
-        catch (Exception ex)
-        {
-            Show(GrpcErrorText.Describe(ex), isError: true);
-        }
-        finally
-        {
-            IsSending = false;
-        }
-    }
-
-    internal async Task RespondAsync(Guid userId, bool accept)
-        => await RunAsync(() => _contacts.RespondAsync(userId, accept));
-
-    internal async Task RemoveAsync(Guid userId)
-        => await RunAsync(() => _contacts.RemoveAsync(userId));
-
-    private async Task RunAsync(Func<Task> action)
+    internal async Task CloseRoomAsync(Guid roomId)
     {
         try
         {
-            await action();
+            await _rooms.CloseAsync(roomId);
+            _keys.Forget(roomId);
             Message = "";
             await RefreshAsync();
         }
@@ -117,18 +80,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    internal void StartCreateRoom(Guid peerId, string peerLogin)
-        => _navigation.NavigateWith<CreateRoomViewModel>(peerId, peerLogin);
-
-    internal void OpenRoom(Guid roomId)
-        => _navigation.NavigateWith<RoomViewModel>(roomId);
-
-    internal async Task CloseRoomAsync(Guid roomId)
-        => await RunAsync(async () =>
-        {
-            await _rooms.CloseAsync(roomId);
-            _keys.Forget(roomId);
-        });
+    [RelayCommand]
+    private void GoToContacts() => _navigation.NavigateTo<ContactsViewModel>();
 
     [RelayCommand]
     private async Task LogoutAsync()
@@ -151,9 +104,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             do
             {
                 _refreshAgain = false;
-                Apply(await _contacts.ListAsync());
                 ApplyRooms(await _rooms.ListAsync());
-                await PruneHistoryAsync();
+                IncomingCount = (await _contacts.ListAsync()).Count(c => c.Status == ContactStatus.Incoming);
+                await PruneStorageAsync();
             } while (_refreshAgain);
         }
         catch (Exception ex)
@@ -166,18 +119,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void Apply(IReadOnlyList<ContactInfo> list)
-    {
-        Fill(Incoming, list.Where(c => c.Status == ContactStatus.Incoming));
-        Fill(Accepted, list.Where(c => c.Status == ContactStatus.Accepted));
-        Fill(Outgoing, list.Where(c => c.Status == ContactStatus.Outgoing));
-
-        HasIncoming = Incoming.Count > 0;
-        HasAccepted = Accepted.Count > 0;
-        HasOutgoing = Outgoing.Count > 0;
-    }
-
-    private async Task PruneHistoryAsync()
+    private async Task PruneStorageAsync()
     {
         try
         {
@@ -185,7 +127,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             await _history.PruneAsync(open);
             await _keys.PruneAsync(open);
         }
-        catch (Exception) { }
+        catch (Exception) {  }
     }
 
     private void ApplyRooms(IReadOnlyList<RoomInfo> list)
@@ -195,13 +137,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Rooms.Add(new RoomRowViewModel(room, this));
 
         HasRooms = Rooms.Count > 0;
-    }
-
-    private void Fill(ObservableCollection<ContactRowViewModel> target, IEnumerable<ContactInfo> source)
-    {
-        target.Clear();
-        foreach (var info in source.OrderBy(c => c.Login, StringComparer.OrdinalIgnoreCase))
-            target.Add(new ContactRowViewModel(info, this));
     }
 
     private void OnEvent(ServerEvent e)

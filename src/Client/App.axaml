@@ -31,6 +31,32 @@
       <Setter Property="Padding" Value="28" />
     </Style>
 
+    <Style Selector="Border.header">
+      <Setter Property="Background" Value="{DynamicResource BrandGradient}" />
+      <Setter Property="Padding" Value="24,18" />
+    </Style>
+
+    <Style Selector="Border.row">
+      <Setter Property="Background" Value="#1F1B4D" />
+      <Setter Property="BorderBrush" Value="#26FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="12" />
+      <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+
+    <Style Selector="Border.avatar">
+      <Setter Property="Background" Value="#7C5CFF" />
+      <Setter Property="CornerRadius" Value="23" />
+    </Style>
+
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#B9A6FF" />
+      <Setter Property="Margin" Value="4,14,0,6" />
+    </Style>
+
     <Style Selector="Button.link">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />

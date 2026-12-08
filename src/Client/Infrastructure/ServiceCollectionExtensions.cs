@@ -35,6 +35,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<LoginViewModel>();
         services.AddTransient<RegisterViewModel>();
         services.AddTransient<MainViewModel>();
+        services.AddTransient<ContactsViewModel>();
 
         return services;
     }

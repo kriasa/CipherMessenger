@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="src.Client.Views.ContactsView">
+
+  <DockPanel>
+
+    <Border DockPanel.Dock="Top" Classes="header">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Button Grid.Column="0" Content="← Чаты" Command="{Binding BackCommand}" Padding="16,8" CornerRadius="10"
+                Margin="0,0,16,0" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="Контакты" FontSize="28" FontWeight="Bold" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="Нет связи, переподключение…" Foreground="#FFB74D"
+                   VerticalAlignment="Center" IsVisible="{Binding !IsOnline}" />
+      </Grid>
+    </Border>
+
+    <Border DockPanel.Dock="Top" Classes="row" Margin="24,16,24,0">
+      <StackPanel Spacing="8">
+        <TextBlock Text="Найти пользователя" FontWeight="SemiBold" />
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBox Grid.Column="0" Text="{Binding NewContactLogin}" Watermark="Введите логин" MinHeight="42" CornerRadius="10">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding SendRequestCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
+          <Button Grid.Column="1" Classes="accent" Content="Добавить в контакты" Command="{Binding SendRequestCommand}"
+                  Margin="8,0,0,0" Padding="18,0" MinHeight="42" CornerRadius="10" />
+        </Grid>
+        <TextBlock Text="Пользователь ищется по точному логину; ему уйдёт запрос в контакты." Opacity="0.5" FontSize="12" />
+      </StackPanel>
+    </Border>
+
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Message}" TextWrapping="Wrap" Margin="24,10,24,0"
+               Classes.error="{Binding IsError}"
+               IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <TextBlock.Styles>
+        <Style Selector="TextBlock">
+          <Setter Property="Foreground" Value="#B9A6FF" />
+        </Style>
+        <Style Selector="TextBlock.error">
+          <Setter Property="Foreground" Value="#FF8A8A" />
+        </Style>
+      </TextBlock.Styles>
+    </TextBlock>
+
+    <ScrollViewer Padding="24,0,24,16">
+      <StackPanel>
+
+        <TextBlock Classes="section" Text="ВХОДЯЩИЕ ЗАПРОСЫ" IsVisible="{Binding HasIncoming}" />
+        <ItemsControl ItemsSource="{Binding Incoming}" IsVisible="{Binding HasIncoming}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Classes="row">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                  <Border Grid.Column="0" Classes="avatar" Width="46" Height="46" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Initial}" FontSize="20" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Login}" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Since}" Opacity="0.55" FontSize="12" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="accent" Content="Принять" Command="{Binding AcceptCommand}"
+                          Margin="8,0" VerticalAlignment="Center" CornerRadius="8" />
+                  <Button Grid.Column="3" Content="Отклонить" Command="{Binding DeclineCommand}"
+                          VerticalAlignment="Center" CornerRadius="8" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Classes="section" Text="МОИ КОНТАКТЫ" />
+        <TextBlock Text="Пока нет контактов. Найдите пользователя по логину и отправьте запрос." Opacity="0.6"
+                   Margin="4,0,0,8" IsVisible="{Binding !HasAccepted}" />
+        <ItemsControl ItemsSource="{Binding Accepted}" IsVisible="{Binding HasAccepted}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Classes="row">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                  <Border Grid.Column="0" Classes="avatar" Width="46" Height="46" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Initial}" FontSize="20" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Login}" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Since}" Opacity="0.55" FontSize="12" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="accent" Content="Создать чат" Command="{Binding CreateRoomCommand}"
+                          Margin="8,0" VerticalAlignment="Center" CornerRadius="8" />
+                  <Button Grid.Column="3" Content="Удалить" Command="{Binding RemoveCommand}"
+                          VerticalAlignment="Center" CornerRadius="8" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Classes="section" Text="ОТПРАВЛЕННЫЕ ЗАПРОСЫ" IsVisible="{Binding HasOutgoing}" />
+        <ItemsControl ItemsSource="{Binding Outgoing}" IsVisible="{Binding HasOutgoing}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Classes="row">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <Border Grid.Column="0" Classes="avatar" Width="46" Height="46" Margin="0,0,14,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Initial}" FontSize="20" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Login}" FontSize="16" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Since}" Opacity="0.55" FontSize="12" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Content="Отменить" Command="{Binding RemoveCommand}"
+                          VerticalAlignment="Center" CornerRadius="8" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+
+</UserControl>
