@@ -30,7 +30,6 @@
       <Setter Property="Background" Value="#33FFFFFF" />
     </Style>
 
-    <!-- Пузыри сообщений -->
     <Style Selector="Border.bubble">
       <Setter Property="Background" Value="#2A2563" />
       <Setter Property="CornerRadius" Value="16,16,16,4" />
@@ -131,6 +130,9 @@
     </Border>
 
     <ScrollViewer x:Name="MessagesScroll" VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+      <Button Content="Показать более ранние сообщения" Command="{Binding LoadOlderCommand}"
+              IsVisible="{Binding HasOlder}" HorizontalAlignment="Center" Margin="0,12,0,0" CornerRadius="8" />
       <ItemsControl ItemsSource="{Binding Messages}" Margin="20,8,20,16">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
@@ -168,6 +170,7 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+    </StackPanel>
     </ScrollViewer>
 
   </DockPanel>

@@ -21,8 +21,10 @@ public sealed class ConversationFactory(
 public sealed partial class RoomConversation : IDisposable
 {
     private const int FragmentBytes = 64 * 1024;
+    public const int HistoryPageSize = 100;
     public const int MaxTextBytes = 4 * 1024 * 1024;
     public const int MaxPartChars = 64 * 1024;
+
     public static IReadOnlyList<string> SplitText(string text)
     {
         var parts = new List<string>();
@@ -74,11 +76,14 @@ public sealed partial class RoomConversation : IDisposable
     }
 
     public event Action<ChatMessage>? MessageAdded;
+
     public event Action<bool>? LinkChanged;
+
     public event Action<string>? Closed;
 
-    public async Task<IReadOnlyList<ChatMessage>> LoadHistoryAsync(CancellationToken ct = default)
-        => (await _history.LoadAsync(_roomId, ct: ct)).Select(ToChat).ToList();
+    public async Task<IReadOnlyList<ChatMessage>> LoadHistoryAsync(
+        DateTime? beforeLocal = null, int limit = HistoryPageSize, CancellationToken ct = default)
+        => (await _history.LoadAsync(_roomId, limit, beforeLocal?.ToUniversalTime(), ct)).Select(ToChat).ToList();
 
     public void Start()
     {
@@ -139,6 +144,7 @@ public sealed partial class RoomConversation : IDisposable
         await _history.AddAsync(stored);
         MessageAdded?.Invoke(ToChat(stored));
     }
+
     public async Task ProcessPendingAsync(uint currentEpoch)
     {
         await _pendingGate.WaitAsync();
@@ -215,6 +221,7 @@ public sealed partial class RoomConversation : IDisposable
                     delay = TimeSpan.FromSeconds(1);
                     await HandleAsync(fragment);
                 }
+
                 var room = await _rooms.GetAsync(_roomId, ct);
                 if (room.State != RoomState.Open)
                 {

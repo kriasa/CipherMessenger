@@ -12,8 +12,6 @@ public sealed partial class ContactRowViewModel(ContactInfo info, ContactsViewMo
 
     public string Initial { get; } = info.Login.Length > 0 ? info.Login[..1].ToUpperInvariant() : "?";
 
-    public string Since { get; } = info.SinceUtc.ToDateTime().ToLocalTime().ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-
     [RelayCommand]
     private Task AcceptAsync() => owner.RespondAsync(UserId, accept: true);
 

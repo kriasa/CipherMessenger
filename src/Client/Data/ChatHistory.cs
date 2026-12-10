@@ -4,12 +4,15 @@ namespace src.Client.Data;
 
 public sealed class ChatHistory(AccountStorage storage)
 {
-    public async Task<IReadOnlyList<StoredMessage>> LoadAsync(Guid roomId, int limit = 200, CancellationToken ct = default)
+    public async Task<IReadOnlyList<StoredMessage>> LoadAsync(
+        Guid roomId, int limit = 100, DateTime? beforeUtc = null, CancellationToken ct = default)
     {
         await using var db = storage.CreateDbContext();
 
-        var rows = await db.Messages.AsNoTracking()
-            .Where(m => m.RoomId == roomId)
+        var query = db.Messages.AsNoTracking().Where(m => m.RoomId == roomId);
+        if (beforeUtc is { } before) query = query.Where(m => m.SentAtUtc < before);
+
+        var rows = await query
             .OrderByDescending(m => m.SentAtUtc)
             .Take(limit)
             .ToListAsync(ct);
@@ -40,6 +43,7 @@ public sealed class ChatHistory(AccountStorage storage)
         await using var db = storage.CreateDbContext();
         await db.Messages.Where(m => m.Id == messageId).ExecuteDeleteAsync(ct);
     }
+
     public async Task AddPendingAsync(PendingMessage message, CancellationToken ct = default)
     {
         await using var db = storage.CreateDbContext();
@@ -64,6 +68,7 @@ public sealed class ChatHistory(AccountStorage storage)
         await using var db = storage.CreateDbContext();
         await db.PendingMessages.Where(m => m.Id == messageId).ExecuteDeleteAsync(ct);
     }
+
     public async Task PruneAsync(IReadOnlyCollection<Guid> openRoomIds, CancellationToken ct = default)
     {
         await using var db = storage.CreateDbContext();

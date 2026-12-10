@@ -58,7 +58,6 @@
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Login}" FontSize="16" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Since}" Opacity="0.55" FontSize="12" />
                   </StackPanel>
                   <Button Grid.Column="2" Classes="accent" Content="Принять" Command="{Binding AcceptCommand}"
                           Margin="8,0" VerticalAlignment="Center" CornerRadius="8" />
@@ -84,7 +83,6 @@
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Login}" FontSize="16" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Since}" Opacity="0.55" FontSize="12" />
                   </StackPanel>
                   <Button Grid.Column="2" Classes="accent" Content="Создать чат" Command="{Binding CreateRoomCommand}"
                           Margin="8,0" VerticalAlignment="Center" CornerRadius="8" />
@@ -108,7 +106,6 @@
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Login}" FontSize="16" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Since}" Opacity="0.55" FontSize="12" />
                   </StackPanel>
                   <Button Grid.Column="2" Content="Отменить" Command="{Binding RemoveCommand}"
                           VerticalAlignment="Center" CornerRadius="8" />

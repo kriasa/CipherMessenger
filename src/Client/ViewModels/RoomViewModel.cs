@@ -42,6 +42,31 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
 
     public ObservableCollection<ChatMessageViewModel> Messages { get; } = [];
 
+    private DateTime? _oldestLocal;
+
+    [ObservableProperty] private bool _hasOlder;
+
+    [RelayCommand]
+    private async Task LoadOlderAsync()
+    {
+        if (_conversation is null || _oldestLocal is null) return;
+
+        try
+        {
+            var page = await _conversation.LoadHistoryAsync(_oldestLocal, ct: _cts.Token);
+            HasOlder = page.Count == RoomConversation.HistoryPageSize;
+            if (page.Count == 0) return;
+
+            _oldestLocal = page[0].SentAtLocal;
+            for (var i = 0; i < page.Count; i++)
+                Messages.Insert(i, new ChatMessageViewModel(page[i], SaveCopyAsync, RetryAsync));
+        }
+        catch (Exception ex)
+        {
+            if (!_cts.IsCancellationRequested) Show(GrpcErrorText.Describe(ex), isError: true);
+        }
+    }
+
     [ObservableProperty] private string _title = "Комната";
     [ObservableProperty] private string _peerLogin = "";
     [ObservableProperty] private string _peerInitial = "?";
@@ -99,8 +124,12 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
 
             await _keys.LoadAsync(_roomId, _cts.Token);
 
-            foreach (var old in await conversation.LoadHistoryAsync(_cts.Token))
+            var page = await conversation.LoadHistoryAsync(ct: _cts.Token);
+            foreach (var old in page)
                 Messages.Add(new ChatMessageViewModel(old, SaveCopyAsync, RetryAsync));
+
+            _oldestLocal = page.Count > 0 ? page[0].SentAtLocal : null;
+            HasOlder = page.Count == RoomConversation.HistoryPageSize;
 
             conversation.Start();
             await RefreshAsync();
@@ -363,6 +392,6 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
     private static async Task LeaveQuietlyAsync(RoomBook rooms, Guid roomId)
     {
         try { await rooms.LeaveAsync(roomId); }
-        catch (Exception) { }
+        catch (Exception) {}
     }
 }
