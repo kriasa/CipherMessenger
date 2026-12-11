@@ -16,8 +16,14 @@ public sealed class RoomKeyStore(AccountStorage storage)
 
         if (await db.RoomKeys.AnyAsync(k => k.RoomId == roomId && k.Epoch == epoch, ct)) return;
 
-        db.RoomKeys.Add(new StoredRoomKey { RoomId = roomId, Epoch = epoch, Key = key, CreatedUtc = DateTime.UtcNow });
+        db.RoomKeys.Add(new StoredRoomKey { RoomId = roomId, Epoch = epoch, Key = key });
         await db.SaveChangesAsync(ct);
+
+        if (epoch > 1)
+        {
+            var oldest = epoch - 1;
+            await db.RoomKeys.Where(k => k.RoomId == roomId && k.Epoch < oldest).ExecuteDeleteAsync(ct);
+        }
     }
 
     public async Task PruneAsync(IReadOnlyCollection<Guid> openRoomIds, CancellationToken ct = default)

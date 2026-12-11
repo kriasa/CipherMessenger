@@ -7,10 +7,12 @@ using src.Contracts;
 
 namespace src.Client.Services;
 
+/// <summary>Строка чата для показа: сообщение или служебная запись.</summary>
 public sealed record ChatMessage(
-    Guid Id, bool IsMine, string Sender, DateTime SentAtLocal, string Text, bool IsSystem = false,
+    Guid Id, bool IsMine, DateTime SentAtLocal, string Text, bool IsSystem = false,
     FileTransfer? Transfer = null);
 
+/// <summary>Создаёт <see cref="RoomConversation"/> для открытой комнаты.</summary>
 public sealed class ConversationFactory(
     RoomBook rooms, FragmentTransport transport, KeyExchangeService keys, ChatHistory history, SessionState session)
 {
@@ -18,13 +20,24 @@ public sealed class ConversationFactory(
         => new(roomId, cipher, rooms, transport, keys, history, session);
 }
 
+/// <summary>
+/// Переписка в одной комнате: приём фрагментов (с автопереподключением), сборка и расшифровка сообщений,
+/// шифрование и отправка текста, локальная история. События вызываются в потоке интерфейса, потому что цикл приёма
+/// запускается из него и продолжается в его контексте.
+/// </summary>
 public sealed partial class RoomConversation : IDisposable
 {
     private const int FragmentBytes = 64 * 1024;
     public const int HistoryPageSize = 100;
     public const int MaxTextBytes = 4 * 1024 * 1024;
+
+    /// <summary>Длинный текст режется на сообщения не длиннее этого числа символов (до 192 КБ в UTF-8).</summary>
     public const int MaxPartChars = 64 * 1024;
 
+    /// <summary>
+    /// Режет длинный текст на части для отдельных сообщений, как это делает Telegram: по возможности на границе строки
+    /// или слова, не разрывая суррогатные пары. Склейка частей даёт исходный текст без потерь.
+    /// </summary>
     public static IReadOnlyList<string> SplitText(string text)
     {
         var parts = new List<string>();
@@ -36,6 +49,7 @@ public sealed partial class RoomConversation : IDisposable
 
             if (end < text.Length)
             {
+                // Ищем место разреза в последней четверти части: сначала перевод строки, затем пробел.
                 var from = end - MaxPartChars / 4;
                 var cut = text.LastIndexOf('\n', end - 1, end - from);
                 if (cut < 0) cut = text.LastIndexOf(' ', end - 1, end - from);
@@ -60,6 +74,7 @@ public sealed partial class RoomConversation : IDisposable
 
     private readonly IncomingAssembler _assembler = new();
     private readonly SemaphoreSlim _pendingGate = new(1, 1);
+    private readonly Dictionary<Guid, AssembledMessage> _waiting = [];
     private readonly CancellationTokenSource _cts = new();
 
     public RoomConversation(
@@ -77,10 +92,13 @@ public sealed partial class RoomConversation : IDisposable
 
     public event Action<ChatMessage>? MessageAdded;
 
+    /// <summary>true — поток приёма открыт, false — идёт переподключение.</summary>
     public event Action<bool>? LinkChanged;
 
+    /// <summary>Комната закрыта или недоступна: приём остановлен.</summary>
     public event Action<string>? Closed;
 
+    /// <summary>Страница истории: последние сообщения или, если задано время, предшествующие ему.</summary>
     public async Task<IReadOnlyList<ChatMessage>> LoadHistoryAsync(
         DateTime? beforeLocal = null, int limit = HistoryPageSize, CancellationToken ct = default)
         => (await _history.LoadAsync(_roomId, limit, beforeLocal?.ToUniversalTime(), ct)).Select(ToChat).ToList();
@@ -137,7 +155,6 @@ public sealed partial class RoomConversation : IDisposable
             Id = messageId,
             RoomId = _roomId,
             IsMine = true,
-            SenderLogin = _session.Login ?? "",
             SentAtUtc = DateTime.UtcNow,
             Text = text
         };
@@ -145,22 +162,27 @@ public sealed partial class RoomConversation : IDisposable
         MessageAdded?.Invoke(ToChat(stored));
     }
 
+    /// <summary>
+    /// Вызывается после каждой синхронизации ключа: расшифровывает ожидавшие в памяти сообщения, для эпохи которых ключ
+    /// уже есть, и отбрасывает те, ключ которых уже не появится (эпоха старее текущей, а ключа нет).
+    /// </summary>
     public async Task ProcessPendingAsync(uint currentEpoch)
     {
         await _pendingGate.WaitAsync();
         try
         {
-            foreach (var pending in await _history.LoadPendingAsync(_roomId))
+            foreach (var message in _waiting.Values.OrderBy(m => m.SentAtUtc).ToList())
             {
-                var key = _keys.GetKey(_roomId, pending.KeyEpoch);
+                var key = _keys.GetKey(_roomId, message.KeyEpoch);
                 if (key is not null)
                 {
-                    await DecryptPendingAsync(pending, key);
+                    _waiting.Remove(message.MessageId);
+                    await DecryptWaitingAsync(message, key);
                 }
-                else if (pending.KeyEpoch < currentEpoch)
+                else if (message.KeyEpoch < currentEpoch)
                 {
-                    await _history.RemovePendingAsync(pending.Id);
-                    Notice($"Сообщение от {pending.SenderLogin} не расшифровано: ключ был обновлён раньше, чем оно было прочитано.");
+                    _waiting.Remove(message.MessageId);
+                    Notice($"Сообщение от {message.SenderLogin} не расшифровано: ключ был обновлён раньше, чем оно было прочитано.");
                 }
             }
 
@@ -172,35 +194,30 @@ public sealed partial class RoomConversation : IDisposable
         }
     }
 
-    private async Task DecryptPendingAsync(PendingMessage pending, byte[] key)
+    private async Task DecryptWaitingAsync(AssembledMessage message, byte[] key)
     {
-        string? text = null;
+        string text;
         try
         {
-            var iv = pending.Iv.Length == 0 ? null : pending.Iv;
-            var plain = await RoomCipher.DecryptAsync(_cipher, key, iv, pending.Ciphertext);
+            var iv = message.Iv.Length == 0 ? null : message.Iv;
+            var plain = await RoomCipher.DecryptAsync(_cipher, key, iv, message.Ciphertext);
             text = Encoding.UTF8.GetString(plain);
         }
         catch (Exception)
         {
-            Notice($"Не удалось расшифровать сообщение от {pending.SenderLogin}.");
+            Notice($"Не удалось расшифровать сообщение от {message.SenderLogin}.");
+            return;
         }
 
-        if (text is not null)
+        var stored = new StoredMessage
         {
-            var stored = new StoredMessage
-            {
-                Id = pending.Id,
-                RoomId = _roomId,
-                IsMine = false,
-                SenderLogin = pending.SenderLogin,
-                SentAtUtc = pending.SentAtUtc,
-                Text = text
-            };
-            if (await _history.AddAsync(stored)) MessageAdded?.Invoke(ToChat(stored));
-        }
-
-        await _history.RemovePendingAsync(pending.Id);
+            Id = message.MessageId,
+            RoomId = _roomId,
+            IsMine = false,
+            SentAtUtc = message.SentAtUtc,
+            Text = text
+        };
+        if (await _history.AddAsync(stored)) MessageAdded?.Invoke(ToChat(stored));
     }
 
     private async Task ReceiveLoopAsync(CancellationToken ct)
@@ -282,16 +299,9 @@ public sealed partial class RoomConversation : IDisposable
 
         if (await _history.ExistsAsync(message.MessageId)) return;
 
-        await _history.AddPendingAsync(new PendingMessage
-        {
-            Id = message.MessageId,
-            RoomId = _roomId,
-            SenderLogin = message.SenderLogin,
-            SentAtUtc = message.SentAtUtc,
-            KeyEpoch = message.KeyEpoch,
-            Iv = message.Iv,
-            Ciphertext = message.Ciphertext
-        });
+        await _pendingGate.WaitAsync();
+        try { _waiting[message.MessageId] = message; }
+        finally { _pendingGate.Release(); }
 
         if (_keys.GetKey(_roomId, message.KeyEpoch) is not null)
             await ProcessPendingAsync(message.KeyEpoch);
@@ -314,18 +324,18 @@ public sealed partial class RoomConversation : IDisposable
     }
 
     private void Notice(string text)
-        => MessageAdded?.Invoke(new ChatMessage(Guid.NewGuid(), false, "", DateTime.Now, text, IsSystem: true));
+        => MessageAdded?.Invoke(new ChatMessage(Guid.NewGuid(), false, DateTime.Now, text, IsSystem: true));
 
     private static ChatMessage ToChat(StoredMessage m)
     {
         var time = DateTime.SpecifyKind(m.SentAtUtc, DateTimeKind.Utc).ToLocalTime();
 
-        if (m.FileName is null) return new ChatMessage(m.Id, m.IsMine, m.SenderLogin, time, m.Text);
+        if (m.FileName is null) return new ChatMessage(m.Id, m.IsMine, time, m.Text);
 
         var transfer = m.FileStatus == "interrupted"
             ? FileTransfer.Interrupted(m.Id, m.IsMine, m.FileName, m.FileSize, m.FilePath)
             : FileTransfer.Completed(m.Id, m.IsMine, m.FileName, m.FileSize, m.FilePath);
-        return new ChatMessage(m.Id, m.IsMine, m.SenderLogin, time, "", Transfer: transfer);
+        return new ChatMessage(m.Id, m.IsMine, time, "", Transfer: transfer);
     }
 
     public void Dispose()

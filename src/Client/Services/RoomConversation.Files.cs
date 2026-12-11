@@ -58,7 +58,7 @@ public sealed partial class RoomConversation
         };
         _transfers.Add(transfer);
         MessageAdded?.Invoke(new ChatMessage(
-            transfer.MessageId, true, _session.Login ?? "", DateTime.Now, "", Transfer: transfer));
+            transfer.MessageId, true, DateTime.Now, "", Transfer: transfer));
 
         _ = RunSendFileAsync(transfer, info.FullName, info.Length, keyEpoch, key);
         return transfer;
@@ -121,7 +121,6 @@ public sealed partial class RoomConversation
                 Id = transfer.MessageId,
                 RoomId = _roomId,
                 IsMine = true,
-                SenderLogin = _session.Login ?? "",
                 SentAtUtc = DateTime.UtcNow,
                 FileName = transfer.FileName,
                 FilePath = path,
@@ -222,7 +221,7 @@ public sealed partial class RoomConversation
         transfer.Cts.Token.Register(() => Dispatcher.UIThread.Post(
             () => _ = DiscardIncomingAsync(incoming, "Приём отменён.")));
 
-        MessageAdded?.Invoke(new ChatMessage(id, false, incoming.Sender, DateTime.Now, "", Transfer: transfer));
+        MessageAdded?.Invoke(new ChatMessage(id, false, DateTime.Now, "", Transfer: transfer));
         return incoming;
     }
 
@@ -246,6 +245,7 @@ public sealed partial class RoomConversation
 
         await DecryptIncomingAsync(incoming);
     }
+
     private async Task DecryptIncomingAsync(IncomingFile incoming)
     {
         if (incoming.Decrypting) return;
@@ -297,7 +297,6 @@ public sealed partial class RoomConversation
                 Id = incoming.MessageId,
                 RoomId = _roomId,
                 IsMine = false,
-                SenderLogin = incoming.Sender,
                 SentAtUtc = incoming.SentAtUtc,
                 FileName = name,
                 FilePath = destination,
@@ -335,7 +334,7 @@ public sealed partial class RoomConversation
         _finishedFiles.Add(incoming.MessageId);
         await CloseIncomingAsync(incoming);
         incoming.Transfer.MarkCancelled(reason + " Попросите собеседника отправить файл снова.");
-        await RecordInterruptedAsync(incoming.Transfer, null, incoming.Sender, incoming.SentAtUtc);
+        await RecordInterruptedAsync(incoming.Transfer, null, incoming.SentAtUtc);
     }
 
     private async Task FailIncomingAsync(IncomingFile incoming, string error)
@@ -344,7 +343,7 @@ public sealed partial class RoomConversation
         _finishedFiles.Add(incoming.MessageId);
         await CloseIncomingAsync(incoming);
         incoming.Transfer.Fail(error + " Попросите собеседника отправить файл снова.");
-        await RecordInterruptedAsync(incoming.Transfer, null, incoming.Sender, incoming.SentAtUtc);
+        await RecordInterruptedAsync(incoming.Transfer, null, incoming.SentAtUtc);
     }
 
     private static async Task CloseIncomingAsync(IncomingFile incoming)
@@ -352,7 +351,7 @@ public sealed partial class RoomConversation
         if (incoming.Stream is not null)
         {
             try { await incoming.Stream.DisposeAsync(); }
-            catch (Exception) { }
+            catch (Exception) {  }
             incoming.Stream = null;
         }
         TryDelete(incoming.TempPath);
@@ -362,8 +361,9 @@ public sealed partial class RoomConversation
     {
         foreach (var transfer in _transfers.Where(t => t.IsRunning)) transfer.Cancel();
     }
+
     private async Task RecordInterruptedAsync(
-        FileTransfer transfer, string? sourcePath, string? sender = null, DateTime? sentAtUtc = null)
+        FileTransfer transfer, string? sourcePath, DateTime? sentAtUtc = null)
     {
         try
         {
@@ -372,7 +372,6 @@ public sealed partial class RoomConversation
                 Id = transfer.MessageId,
                 RoomId = _roomId,
                 IsMine = transfer.IsOutgoing,
-                SenderLogin = sender ?? _session.Login ?? "",
                 SentAtUtc = sentAtUtc ?? DateTime.UtcNow,
                 FileName = transfer.FileName,
                 FilePath = sourcePath,
@@ -390,6 +389,7 @@ public sealed partial class RoomConversation
         try { await _history.DeleteAsync(messageId); }
         catch (Exception) {  }
     }
+
     private void CleanTemp()
     {
         try
@@ -417,7 +417,7 @@ public sealed partial class RoomConversation
     private static void TryDelete(string path)
     {
         try { File.Delete(path); }
-        catch (Exception) { }
+        catch (Exception) {  }
     }
 
     private static string SafeFileName(string? name)

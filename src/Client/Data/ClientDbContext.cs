@@ -10,8 +10,6 @@ public sealed class ClientDbContext(DbContextOptions<ClientDbContext> options) :
 
     public DbSet<StoredRoomKey> RoomKeys => Set<StoredRoomKey>();
 
-    public DbSet<PendingMessage> PendingMessages => Set<PendingMessage>();
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppSetting>(e =>
@@ -32,13 +30,6 @@ public sealed class ClientDbContext(DbContextOptions<ClientDbContext> options) :
         {
             e.ToTable("room_keys");
             e.HasKey(x => new { x.RoomId, x.Epoch });
-        });
-
-        modelBuilder.Entity<PendingMessage>(e =>
-        {
-            e.ToTable("pending_messages");
-            e.HasKey(x => x.Id);
-            e.HasIndex(x => x.RoomId);
         });
     }
 }

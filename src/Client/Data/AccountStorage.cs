@@ -44,7 +44,6 @@ public sealed class AccountStorage : IDisposable
                 using (var db = new ClientDbContext(options))
                 {
                     db.Database.EnsureCreated();
-                    EnsureNewerTables(db);
                 }
 
                 _lock = gate;
@@ -56,59 +55,6 @@ public sealed class AccountStorage : IDisposable
             {
                 gate.Dispose();
                 throw;
-            }
-        }
-    }
-
-    private static void EnsureNewerTables(ClientDbContext db)
-    {
-        db.Database.ExecuteSqlRaw(
-            """
-            CREATE TABLE IF NOT EXISTS "messages" (
-                "Id" TEXT NOT NULL CONSTRAINT "PK_messages" PRIMARY KEY,
-                "RoomId" TEXT NOT NULL,
-                "IsMine" INTEGER NOT NULL,
-                "SenderLogin" TEXT NOT NULL,
-                "SentAtUtc" TEXT NOT NULL,
-                "Text" TEXT NOT NULL
-            )
-            """);
-        db.Database.ExecuteSqlRaw(
-            """CREATE INDEX IF NOT EXISTS "IX_messages_RoomId_SentAtUtc" ON "messages" ("RoomId", "SentAtUtc")""");
-
-        db.Database.ExecuteSqlRaw(
-            """
-            CREATE TABLE IF NOT EXISTS "room_keys" (
-                "RoomId" TEXT NOT NULL,
-                "Epoch" INTEGER NOT NULL,
-                "Key" BLOB NOT NULL,
-                "CreatedUtc" TEXT NOT NULL,
-                CONSTRAINT "PK_room_keys" PRIMARY KEY ("RoomId", "Epoch")
-            )
-            """);
-        db.Database.ExecuteSqlRaw(
-            """
-            CREATE TABLE IF NOT EXISTS "pending_messages" (
-                "Id" TEXT NOT NULL CONSTRAINT "PK_pending_messages" PRIMARY KEY,
-                "RoomId" TEXT NOT NULL,
-                "SenderLogin" TEXT NOT NULL,
-                "SentAtUtc" TEXT NOT NULL,
-                "KeyEpoch" INTEGER NOT NULL,
-                "Iv" BLOB NOT NULL,
-                "Ciphertext" BLOB NOT NULL
-            )
-            """);
-        db.Database.ExecuteSqlRaw(
-            """CREATE INDEX IF NOT EXISTS "IX_pending_messages_RoomId" ON "pending_messages" ("RoomId")""");
-
-        foreach (var column in new[] { "\"FileName\" TEXT NULL", "\"FilePath\" TEXT NULL", "\"FileSize\" INTEGER NULL", "\"FileStatus\" TEXT NULL" })
-        {
-            try
-            {
-                db.Database.ExecuteSqlRaw($"ALTER TABLE \"messages\" ADD COLUMN {column}");
-            }
-            catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
-            {
             }
         }
     }
@@ -146,8 +92,7 @@ public sealed class AccountStorage : IDisposable
         }
     }
 
-    public ClientDbContext CreateDbContext()
-        => new(_options ?? throw new InvalidOperationException("Аккаунт не открыт."));
+    public ClientDbContext CreateDbContext() => new(_options ?? throw new InvalidOperationException("Аккаунт не открыт."));
 
     public void Dispose() => Close();
 }

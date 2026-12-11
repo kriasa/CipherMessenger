@@ -13,7 +13,6 @@ public enum KeyStatus
 {
     Ready,
     WaitingForPeer,
-    Lost,
     Invalid,
     Closed,
     Retry
@@ -59,8 +58,7 @@ public sealed class KeyExchangeService : IDisposable
         _loaded[roomId] = true;
     }
 
-    public byte[]? GetKey(Guid roomId, uint epoch)
-        => _keys.TryGetValue((roomId, epoch), out var key) ? key : null;
+    public byte[]? GetKey(Guid roomId, uint epoch) => _keys.TryGetValue((roomId, epoch), out var key) ? key : null;
 
     public void Forget(Guid roomId)
     {
@@ -165,6 +163,9 @@ public sealed class KeyExchangeService : IDisposable
 
         await _store.SaveAsync(roomId, epoch, key, ct);
         _keys[(roomId, epoch)] = key;
+
+        foreach (var id in _keys.Keys.Where(k => k.Room == roomId && k.Epoch + 1 < epoch).ToList())
+            if (_keys.TryRemove(id, out var stale)) CryptographicOperations.ZeroMemory(stale);
         slot.Algorithm = null;
 
         return (Done(KeyStatus.Ready, "Ключ согласован.", room), room);
@@ -190,7 +191,9 @@ public sealed class KeyExchangeService : IDisposable
     private void WipeKeys(Guid roomId)
     {
         foreach (var id in _keys.Keys.Where(k => k.Room == roomId).ToList())
+        {
             if (_keys.TryRemove(id, out var key)) CryptographicOperations.ZeroMemory(key);
+        }
     }
 
     private void OnSessionChanged()
