@@ -1,7 +1,5 @@
 syntax = "proto3";
 
-import "google/protobuf/timestamp.proto";
-
 option csharp_namespace = "src.Contracts";
 
 package chat.v1;
@@ -15,7 +13,7 @@ service ContactService {
 
 enum ContactStatus {
   CONTACT_STATUS_UNSPECIFIED = 0;
-  CONTACT_STATUS_ACCEPTED = 1; 
+  CONTACT_STATUS_ACCEPTED = 1;
   CONTACT_STATUS_INCOMING = 2;
   CONTACT_STATUS_OUTGOING = 3;
 }
@@ -24,7 +22,6 @@ message ContactInfo {
   string user_id = 1;
   string login = 2;
   ContactStatus status = 3;
-  google.protobuf.Timestamp since_utc = 4;
 }
 
 message SendContactRequestRequest {

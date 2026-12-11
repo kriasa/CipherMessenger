@@ -191,7 +191,7 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
     {
         KeyText = result.Text;
         IsKeyReady = result.IsReady;
-        IsKeyProblem = result.Status is KeyStatus.Lost or KeyStatus.Invalid;
+        IsKeyProblem = result.Status == KeyStatus.Invalid;
     }
 
     private void OnMessageAdded(ChatMessage message) => Messages.Add(new ChatMessageViewModel(message, SaveCopyAsync, RetryAsync));

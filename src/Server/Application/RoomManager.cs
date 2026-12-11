@@ -50,7 +50,6 @@ public sealed class RoomManager(
             Rc5Rounds = cipher.Rc5Rounds,
             DhPrime = dhSpec.P,
             DhGenerator = dhSpec.G,
-            CreatedAtUtc = time.GetUtcNow().UtcDateTime,
             Members =
             {
                 new RoomMember { UserId = me },
@@ -73,12 +72,9 @@ public sealed class RoomManager(
         var room = await LoadAsync(roomId, me, ct);
         EnsureOpen(room);
 
-        var now = time.GetUtcNow().UtcDateTime;
         await db.RoomMembers
             .Where(m => m.RoomId == room.Id && m.UserId == me)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(m => m.IsConnected, true)
-                .SetProperty(m => m.JoinedAtUtc, (DateTime?)now), ct);
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsConnected, true), ct);
 
         var wasConnected = room.Members.First(m => m.UserId == me).IsConnected;
         var joined = await LoadAsync(room.Id, me, ct);
@@ -90,12 +86,9 @@ public sealed class RoomManager(
     {
         var room = await LoadAsync(roomId, me, ct);
 
-        var now = time.GetUtcNow().UtcDateTime;
         await db.RoomMembers
             .Where(m => m.RoomId == room.Id && m.UserId == me && m.IsConnected)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(m => m.IsConnected, false)
-                .SetProperty(m => m.LeftAtUtc, (DateTime?)now), ct);
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsConnected, false), ct);
 
         if (room.Members.First(m => m.UserId == me).IsConnected)
             Notify(PeerOf(room, me), EventKind.PeerLeft, me, LoginOf(room, me), room.Id);
@@ -114,7 +107,7 @@ public sealed class RoomManager(
             .AsNoTracking()
             .Include(r => r.Members).ThenInclude(m => m.User)
             .Where(r => r.Members.Any(m => m.UserId == me) && (includeClosed || r.Status == RoomStatus.Open))
-            .OrderByDescending(r => r.CreatedAtUtc)
+            .OrderByDescending(r => r.Id)
             .ToListAsync(ct);
 
     public async Task<Room> SubmitDhPublicAsync(Guid me, Guid roomId, uint keyEpoch, byte[] publicValue, CancellationToken ct)
@@ -190,7 +183,6 @@ public sealed class RoomManager(
         var ids = roomIds.Distinct().ToList();
         if (ids.Count == 0) return 0;
 
-        var now = time.GetUtcNow().UtcDateTime;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         var openIds = await db.Rooms
@@ -200,15 +192,11 @@ public sealed class RoomManager(
 
         var closed = await db.Rooms
             .Where(r => ids.Contains(r.Id) && r.Status == RoomStatus.Open)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.Status, RoomStatus.Closed)
-                .SetProperty(r => r.ClosedAtUtc, (DateTime?)now), ct);
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, RoomStatus.Closed), ct);
 
         await db.RoomMembers
             .Where(m => ids.Contains(m.RoomId) && m.IsConnected)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(m => m.IsConnected, false)
-                .SetProperty(m => m.LeftAtUtc, (DateTime?)now), ct);
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsConnected, false), ct);
 
         await tx.CommitAsync(ct);
 

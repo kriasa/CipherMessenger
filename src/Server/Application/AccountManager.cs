@@ -42,8 +42,7 @@ public sealed class AccountManager(
             LoginNormalized = normalized,
             PasswordHash = hash,
             PasswordSalt = salt,
-            PasswordIterations = iterations,
-            CreatedAtUtc = time.GetUtcNow().UtcDateTime
+            PasswordIterations = iterations
         };
         db.Users.Add(user);
 
@@ -73,13 +72,15 @@ public sealed class AccountManager(
             hasher.BurnTime(password);
             throw InvalidCredentials();
         }
-
-        if (!hasher.Verify(password, user.PasswordSalt, user.PasswordIterations, user.PasswordHash)) throw InvalidCredentials();
+        if (!hasher.Verify(password, user.PasswordSalt, user.PasswordIterations, user.PasswordHash))
+            throw InvalidCredentials();
 
         var now = time.GetUtcNow().UtcDateTime;
         var expires = now.AddHours(limits.Value.SessionHours);
         var token = SessionTokens.Generate();
+
         await db.Sessions.Where(s => s.UserId == user.Id && s.ExpiresAtUtc < now).ExecuteDeleteAsync(ct);
+
         db.Sessions.Add(new Session
         {
             UserId = user.Id,
@@ -88,28 +89,32 @@ public sealed class AccountManager(
             ExpiresAtUtc = expires
         });
         await db.SaveChangesAsync(ct);
+
         return new LoginResult(token, expires, user.Id, user.Login);
     }
 
     public async Task LogoutAsync(Guid sessionId, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
-        await db.Sessions.Where(s => s.Id == sessionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAtUtc, (DateTime?)now), ct);
+        await db.Sessions
+            .Where(s => s.Id == sessionId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAtUtc, (DateTime?)now), ct);
     }
 
     private static void ValidateLogin(string login)
     {
         if (login.Length is < MinLoginLength or > MaxLoginLength || !LoginFormat.IsMatch(login))
-            throw AppException.InvalidArgument( $"Логин: {MinLoginLength}–{MaxLoginLength} (A-Z a-z 0-9 _ . -)");
+            throw AppException.InvalidArgument(
+                $"Логин: {MinLoginLength}–{MaxLoginLength} символов, допустимы A-Z a-z 0-9 _ . -");
     }
 
     private static void ValidatePassword(string password)
     {
         if (password.Length is < MinPasswordLength or > MaxPasswordLength)
-           throw AppException.InvalidArgument($"Пароль: {MinPasswordLength}–{MaxPasswordLength} символов");
+            throw AppException.InvalidArgument($"Пароль: {MinPasswordLength}–{MaxPasswordLength} символов");
     }
 
-    private static AppException LoginTaken() => AppException.AlreadyExists("Логин занят");
+    private static AppException LoginTaken() => AppException.AlreadyExists("Логин уже занят");
 
     private static AppException InvalidCredentials() => AppException.Unauthenticated("Неверный логин или пароль");
 }

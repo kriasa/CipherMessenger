@@ -13,7 +13,7 @@ public enum ContactState
     Outgoing
 }
 
-public sealed record ContactView(Guid UserId, string Login, ContactState State, DateTime SinceUtc);
+public sealed record ContactView(Guid UserId, string Login, ContactState State);
 
 public sealed class ContactManager(
     ChatDbContext db,
@@ -53,14 +53,12 @@ public sealed class ContactManager(
             };
         }
 
-        var now = time.GetUtcNow().UtcDateTime;
         db.ContactLinks.Add(new ContactLink
         {
             UserAId = a,
             UserBId = b,
             RequesterId = me,
-            Status = ContactLinkStatus.Pending,
-            CreatedAtUtc = now
+            Status = ContactLinkStatus.Pending
         });
 
         try
@@ -74,8 +72,9 @@ public sealed class ContactManager(
 
         logger.LogInformation("Запрос в контакты: {From} -> {To}", me, target.Id);
         Notify(target.Id, EventKind.ContactRequestReceived, me, myLogin);
-        return new ContactView(target.Id, target.Login, ContactState.Outgoing, now);
+        return new ContactView(target.Id, target.Login, ContactState.Outgoing);
     }
+
     public async Task<ContactView?> RespondAsync(Guid me, string myLogin, Guid otherId, bool accept, CancellationToken ct)
     {
         var other = await db.Users.AsNoTracking()
@@ -85,6 +84,7 @@ public sealed class ContactManager(
             ?? throw AppException.NotFound("Пользователь не найден");
 
         var (a, b) = ContactLink.OrderPair(me, otherId);
+
         var pending = db.ContactLinks.Where(c =>
             c.UserAId == a && c.UserBId == b && c.Status == ContactLinkStatus.Pending && c.RequesterId == otherId);
 
@@ -96,15 +96,13 @@ public sealed class ContactManager(
             return null;
         }
 
-        var now = time.GetUtcNow().UtcDateTime;
-        var updated = await pending.ExecuteUpdateAsync(s => s
-            .SetProperty(c => c.Status, ContactLinkStatus.Accepted)
-            .SetProperty(c => c.RespondedAtUtc, (DateTime?)now), ct);
+        var updated = await pending.ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, ContactLinkStatus.Accepted), ct);
         if (updated == 0) throw IncomingRequestNotFound();
 
         Notify(otherId, EventKind.ContactRequestAccepted, me, myLogin);
-        return new ContactView(other.Id, other.Login, ContactState.Accepted, now);
+        return new ContactView(other.Id, other.Login, ContactState.Accepted);
     }
+
     public async Task RemoveAsync(Guid me, string myLogin, Guid otherId, CancellationToken ct)
     {
         var (a, b) = ContactLink.OrderPair(me, otherId);
@@ -124,7 +122,9 @@ public sealed class ContactManager(
         var closedRooms = await rooms.CloseOpenRoomsBetweenAsync(me, otherId, ct);
         logger.LogInformation("Связь удалена: {Me} x {Other}, закрыто комнат: {Rooms}", me, otherId, closedRooms);
 
-        Notify(otherId,previous == ContactLinkStatus.Pending ? EventKind.ContactRequestCancelled : EventKind.ContactRemoved, me, myLogin);
+        Notify(otherId,
+            previous == ContactLinkStatus.Pending ? EventKind.ContactRequestCancelled : EventKind.ContactRemoved,
+            me, myLogin);
     }
 
     public async Task<IReadOnlyList<ContactView>> ListAsync(Guid me, CancellationToken ct)
@@ -136,18 +136,16 @@ public sealed class ContactManager(
                 OtherId = c.UserAId == me ? c.UserBId : c.UserAId,
                 OtherLogin = c.UserAId == me ? c.UserB.Login : c.UserA.Login,
                 c.Status,
-                c.RequesterId,
-                c.CreatedAtUtc,
-                c.RespondedAtUtc
+                c.RequesterId
             })
             .ToListAsync(ct);
 
         return rows
             .OrderBy(r => r.OtherLogin, StringComparer.OrdinalIgnoreCase)
             .Select(r => r.Status == ContactLinkStatus.Accepted
-                ? new ContactView(r.OtherId, r.OtherLogin, ContactState.Accepted, r.RespondedAtUtc ?? r.CreatedAtUtc)
+                ? new ContactView(r.OtherId, r.OtherLogin, ContactState.Accepted)
                 : new ContactView(r.OtherId, r.OtherLogin,
-                    r.RequesterId == me ? ContactState.Outgoing : ContactState.Incoming, r.CreatedAtUtc))
+                    r.RequesterId == me ? ContactState.Outgoing : ContactState.Incoming))
             .ToList();
     }
 

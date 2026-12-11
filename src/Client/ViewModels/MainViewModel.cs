@@ -61,8 +61,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private bool _isError;
 
-    internal void OpenRoom(Guid roomId)
-        => _navigation.NavigateWith<RoomViewModel>(roomId);
+    internal void OpenRoom(Guid roomId) => _navigation.NavigateWith<RoomViewModel>(roomId);
 
     internal async Task CloseRoomAsync(Guid roomId)
     {
@@ -127,7 +126,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             await _history.PruneAsync(open);
             await _keys.PruneAsync(open);
         }
-        catch (Exception) {  }
+        catch (Exception) { }
     }
 
     private void ApplyRooms(IReadOnlyList<RoomInfo> list)
@@ -147,38 +146,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 _ = RefreshAsync();
                 break;
             case EventType.ContactRequestReceived:
-                Notify($"{e.Login} хочет добавить вас в контакты.");
-                break;
             case EventType.ContactRequestAccepted:
-                Notify($"{e.Login} принял(а) ваш запрос.");
-                break;
             case EventType.ContactRequestDeclined:
-                Notify($"{e.Login} отклонил(а) ваш запрос.");
-                break;
             case EventType.ContactRequestCancelled:
-                Notify($"{e.Login} отменил(а) свой запрос.");
-                break;
             case EventType.ContactRemoved:
-                Notify($"{e.Login} удалил(а) вас из контактов.");
-                break;
             case EventType.RoomCreated:
-                Notify($"{e.Login} создал(а) с вами секретный чат.");
+                _ = RefreshAsync();
                 break;
             case EventType.RoomClosed:
                 if (Guid.TryParse(e.RoomId, out var closedRoom)) _keys.Forget(closedRoom);
-                Notify("Секретный чат закрыт.");
+                _ = RefreshAsync();
                 break;
             case EventType.PeerJoined:
             case EventType.PeerLeft:
                 _ = RefreshAsync();
                 break;
         }
-    }
-
-    private void Notify(string text)
-    {
-        Show(text, isError: false);
-        _ = RefreshAsync();
     }
 
     private void OnConnectionChanged() => IsOnline = _events.IsConnected;

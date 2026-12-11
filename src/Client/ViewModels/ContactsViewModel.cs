@@ -79,11 +79,9 @@ public sealed partial class ContactsViewModel : ViewModelBase, IDisposable
         }
     }
 
-    internal async Task RespondAsync(Guid userId, bool accept)
-        => await RunAsync(() => _contacts.RespondAsync(userId, accept));
+    internal async Task RespondAsync(Guid userId, bool accept) => await RunAsync(() => _contacts.RespondAsync(userId, accept));
 
-    internal async Task RemoveAsync(Guid userId)
-        => await RunAsync(() => _contacts.RemoveAsync(userId));
+    internal async Task RemoveAsync(Guid userId) => await RunAsync(() => _contacts.RemoveAsync(userId));
 
     private async Task RunAsync(Func<Task> action)
     {
@@ -100,8 +98,7 @@ public sealed partial class ContactsViewModel : ViewModelBase, IDisposable
         }
     }
 
-    internal void StartCreateRoom(Guid peerId, string peerLogin)
-        => _navigation.NavigateWith<CreateRoomViewModel>(peerId, peerLogin);
+    internal void StartCreateRoom(Guid peerId, string peerLogin) => _navigation.NavigateWith<CreateRoomViewModel>(peerId, peerLogin);
 
     [RelayCommand]
     private void Back() => _navigation.NavigateTo<MainViewModel>();
@@ -159,30 +156,13 @@ public sealed partial class ContactsViewModel : ViewModelBase, IDisposable
                 _ = RefreshAsync();
                 break;
             case EventType.ContactRequestReceived:
-                Notify($"{e.Login} хочет добавить вас в контакты.");
-                break;
             case EventType.ContactRequestAccepted:
-                Notify($"{e.Login} принял(а) ваш запрос.");
-                break;
             case EventType.ContactRequestDeclined:
-                Notify($"{e.Login} отклонил(а) ваш запрос.");
-                break;
             case EventType.ContactRequestCancelled:
-                Notify($"{e.Login} отменил(а) свой запрос.");
-                break;
             case EventType.ContactRemoved:
-                Notify($"{e.Login} удалил(а) вас из контактов.");
-                break;
-            case EventType.RoomCreated:
-                Show($"{e.Login} создал(а) с вами секретный чат. Он появится на странице «Чаты».", isError: false);
+                _ = RefreshAsync();
                 break;
         }
-    }
-
-    private void Notify(string text)
-    {
-        Show(text, isError: false);
-        _ = RefreshAsync();
     }
 
     private void OnConnectionChanged() => IsOnline = _events.IsConnected;

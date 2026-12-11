@@ -1,7 +1,5 @@
 syntax = "proto3";
 
-import "google/protobuf/timestamp.proto";
-
 option csharp_namespace = "src.Contracts";
 
 package chat.v1;
@@ -43,19 +41,21 @@ enum RoomState {
 }
 
 message CipherSettings {
-  RoomCipherMode mode = 1;
-  RoomPaddingMode padding = 2;
+  reserved 1;
+
+  RoomCipherMode mode = 2;
+  RoomPaddingMode padding = 3;
 
   oneof algorithm_parameters {
-    Rc5Settings rc5 = 3;
-    TwofishSettings twofish = 4;
+    Rc5Settings rc5 = 4;
+    TwofishSettings twofish = 5;
   }
 }
 
 message Rc5Settings {
   uint32 key_size_bytes = 1;
-  uint32 word_size_bits = 2; 
-  uint32 rounds = 3; 
+  uint32 word_size_bits = 2;
+  uint32 rounds = 3;
 }
 
 message TwofishSettings {
@@ -87,7 +87,7 @@ message RoomMemberInfo {
   string user_id = 1;
   string login = 2;
   bool connected = 3;
-  bytes dh_public = 4; 
+  bytes dh_public = 4;
 }
 
 message RoomInfo {
@@ -97,10 +97,8 @@ message RoomInfo {
   string creator_user_id = 4;
   RoomMemberInfo me = 5;
   RoomMemberInfo peer = 6;
-  google.protobuf.Timestamp created_at_utc = 7;
-  google.protobuf.Timestamp closed_at_utc = 8;
-  RoomDhParameters dh = 9;
-  uint32 key_epoch = 10;
+  RoomDhParameters dh = 7;
+  uint32 key_epoch = 8;
 }
 
 message LeaveRoomReply {}

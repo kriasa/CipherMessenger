@@ -15,7 +15,5 @@ public sealed class ContactLink
     public User UserB { get; init; } = null!;
     public Guid RequesterId { get; init; }
     public ContactLinkStatus Status { get; set; }
-    public DateTime CreatedAtUtc { get; init; }
-    public DateTime? RespondedAtUtc { get; set; }
     public static (Guid A, Guid B) OrderPair(Guid x, Guid y) => x.CompareTo(y) < 0 ? (x, y) : (y, x);
 }

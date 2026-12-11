@@ -1,5 +1,4 @@
 using Google.Protobuf;
-using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using src.Contracts;
 using src.Server.Application;
@@ -101,7 +100,7 @@ public sealed class RoomGrpcService(RoomManager rooms) : RoomService.RoomService
         var mine = room.Members.First(m => m.UserId == me);
         var peer = room.Members.First(m => m.UserId != me);
 
-        var info = new RoomInfo
+        return new RoomInfo
         {
             RoomId = room.Id.ToString(),
             State = room.Status == RoomStatus.Open ? RoomState.Open : RoomState.Closed,
@@ -114,11 +113,8 @@ public sealed class RoomGrpcService(RoomManager rooms) : RoomService.RoomService
             },
             KeyEpoch = (uint)room.KeyEpoch,
             Me = ToMember(mine),
-            Peer = ToMember(peer),
-            CreatedAtUtc = ToTimestamp(room.CreatedAtUtc)
+            Peer = ToMember(peer)
         };
-        if (room.ClosedAtUtc is { } closed) info.ClosedAtUtc = ToTimestamp(closed);
-        return info;
     }
 
     private static CipherSettings ToSettings(Room room)
@@ -148,6 +144,4 @@ public sealed class RoomGrpcService(RoomManager rooms) : RoomService.RoomService
         Connected = m.IsConnected,
         DhPublic = m.DhPublicValue is { } value ? ByteString.CopyFrom(value) : ByteString.Empty
     };
-
-    private static Timestamp ToTimestamp(DateTime utc) => Timestamp.FromDateTime(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
 }

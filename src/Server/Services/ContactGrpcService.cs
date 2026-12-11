@@ -1,4 +1,3 @@
-using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using src.Contracts;
 using src.Server.Application;
@@ -50,7 +49,6 @@ public sealed class ContactGrpcService(ContactManager contacts) : ContactService
             ContactState.Incoming => ContactStatus.Incoming,
             ContactState.Outgoing => ContactStatus.Outgoing,
             _ => ContactStatus.Unspecified
-        },
-        SinceUtc = Timestamp.FromDateTime(DateTime.SpecifyKind(c.SinceUtc, DateTimeKind.Utc))
+        }
     };
 }

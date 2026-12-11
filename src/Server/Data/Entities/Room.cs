@@ -17,7 +17,6 @@ public enum RoomAlgorithm
 public sealed class Room
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
-
     public Guid CreatorId { get; init; }
     public RoomStatus Status { get; set; }
     public RoomAlgorithm Algorithm { get; init; }
@@ -29,11 +28,9 @@ public sealed class Room
     public required byte[] DhPrime { get; init; }
     public required byte[] DhGenerator { get; init; }
     public int KeyEpoch { get; set; } = 1;
-    public DateTime CreatedAtUtc { get; init; }
-    public DateTime? ClosedAtUtc { get; set; }
+
     public List<RoomMember> Members { get; init; } = [];
 }
-
 public sealed class RoomMember
 {
     public Guid RoomId { get; init; }
@@ -42,6 +39,4 @@ public sealed class RoomMember
     public User User { get; init; } = null!;
     public bool IsConnected { get; set; }
     public byte[]? DhPublicValue { get; set; }
-    public DateTime? JoinedAtUtc { get; set; }
-    public DateTime? LeftAtUtc { get; set; }
 }
