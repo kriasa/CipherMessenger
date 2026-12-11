@@ -26,7 +26,6 @@
           <Button Grid.Column="1" Classes="accent" Content="Добавить в контакты" Command="{Binding SendRequestCommand}"
                   Margin="8,0,0,0" Padding="18,0" MinHeight="42" CornerRadius="10" />
         </Grid>
-        <TextBlock Text="Пользователь ищется по точному логину; ему уйдёт запрос в контакты." Opacity="0.5" FontSize="12" />
       </StackPanel>
     </Border>
 
@@ -70,7 +69,7 @@
         </ItemsControl>
 
         <TextBlock Classes="section" Text="МОИ КОНТАКТЫ" />
-        <TextBlock Text="Пока нет контактов. Найдите пользователя по логину и отправьте запрос." Opacity="0.6"
+        <TextBlock Text="Пока нет контактов." Opacity="0.6"
                    Margin="4,0,0,8" IsVisible="{Binding !HasAccepted}" />
         <ItemsControl ItemsSource="{Binding Accepted}" IsVisible="{Binding HasAccepted}">
           <ItemsControl.ItemTemplate>

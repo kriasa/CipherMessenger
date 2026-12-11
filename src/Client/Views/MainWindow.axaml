@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="src.Client.Views.MainWindow"
-        Title="Защищённый чат"
+        Title="CipherMessenger"
         Icon="/Assets/app.png"
         Width="960" Height="640" MinWidth="640" MinHeight="480"
         WindowStartupLocation="CenterScreen">

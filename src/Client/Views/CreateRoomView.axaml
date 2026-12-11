@@ -12,7 +12,6 @@
 
   <DockPanel>
 
-    <!-- Цветная шапка -->
     <Border DockPanel.Dock="Top" Classes="header">
       <Grid ColumnDefinitions="Auto,*">
         <Button Grid.Column="0" Content="← Назад" Command="{Binding BackCommand}" Padding="16,8" CornerRadius="10"

@@ -54,9 +54,9 @@ public sealed partial class CreateRoomViewModel : ViewModelBase, IDisposable
         TwofishKeySizes = [new("128 бит (16 байт)", 16), new("192 бита (24 байта)", 24), new("256 бит (32 байта)", 32)];
 
         _selectedAlgorithm = Algorithms[0];
-        _selectedMode = Modes[1];
+        _selectedMode = Modes[5];
         _selectedPadding = Paddings[0];
-        _selectedWordSize = WordSizes[1];
+        _selectedWordSize = WordSizes[0];
         _selectedTwofishKeySize = TwofishKeySizes[0];
     }
 
@@ -106,7 +106,7 @@ public sealed partial class CreateRoomViewModel : ViewModelBase, IDisposable
         IsBusy = true;
         try
         {
-            Show("Подбор параметров DH (простое число 1024 бита). Это может занять до минуты…", isError: false);
+            Show("Подбор параметров DH", isError: false);
 
             var parameters = await Task.Run(() => DHParameterGenerator.GetParams());
             if (_disposed) return;

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:src.Client.Infrastructure"
              x:Class="src.Client.Views.MainView">
 
   <DockPanel>
@@ -33,8 +34,9 @@
       <StackPanel>
 
         <StackPanel Spacing="12" Margin="0,48,0,0" HorizontalAlignment="Center" IsVisible="{Binding !HasRooms}">
-          <TextBlock Text="Секретных чатов пока нет" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
-          <TextBlock Text="Откройте «Контакты» и создайте чат с контактом." Opacity="0.65" HorizontalAlignment="Center" />
+          <Image Source="{x:Static infra:AppIcons.Empty}" Width="200" MaxHeight="200" Stretch="Uniform"
+                 HorizontalAlignment="Center" Margin="0,0,0,8" />
+          <TextBlock Text="Чатов пока нет" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
           <Button Classes="accent" Content="Перейти к контактам" Command="{Binding GoToContactsCommand}"
                   HorizontalAlignment="Center" Padding="20,10" CornerRadius="10" />
         </StackPanel>
