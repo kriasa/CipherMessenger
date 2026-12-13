@@ -78,11 +78,14 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
     [ObservableProperty] private string _peerText = "";
     [ObservableProperty] private string _keyText = "Подключение…";
     [ObservableProperty] private string _linkText = "";
-    [ObservableProperty] private bool _isKeyProblem;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RestartKeyCommand))]
+    private bool _isKeyProblem;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     [NotifyCanExecuteChangedFor(nameof(AttachFileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestartKeyCommand))]
     private bool _isKeyReady;
 
     [ObservableProperty]
@@ -341,7 +344,9 @@ public sealed partial class RoomViewModel : ViewModelBase, IDisposable
 
     private bool CanAct() => !IsClosed;
 
-    [RelayCommand(CanExecute = nameof(CanAct))]
+    private bool CanRestartKey() => !IsClosed && (IsKeyReady || IsKeyProblem);
+
+    [RelayCommand(CanExecute = nameof(CanRestartKey))]
     private async Task RestartKeyAsync()
     {
         try
