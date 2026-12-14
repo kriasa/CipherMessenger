@@ -7,12 +7,10 @@ using src.Contracts;
 
 namespace src.Client.Services;
 
-/// <summary>Строка чата для показа: сообщение или служебная запись.</summary>
 public sealed record ChatMessage(
     Guid Id, bool IsMine, DateTime SentAtLocal, string Text, bool IsSystem = false,
     FileTransfer? Transfer = null);
 
-/// <summary>Создаёт <see cref="RoomConversation"/> для открытой комнаты.</summary>
 public sealed class ConversationFactory(
     RoomBook rooms, FragmentTransport transport, KeyExchangeService keys, ChatHistory history, SessionState session)
 {
@@ -20,24 +18,14 @@ public sealed class ConversationFactory(
         => new(roomId, cipher, rooms, transport, keys, history, session);
 }
 
-/// <summary>
-/// Переписка в одной комнате: приём фрагментов (с автопереподключением), сборка и расшифровка сообщений,
-/// шифрование и отправка текста, локальная история. События вызываются в потоке интерфейса, потому что цикл приёма
-/// запускается из него и продолжается в его контексте.
-/// </summary>
 public sealed partial class RoomConversation : IDisposable
 {
     private const int FragmentBytes = 64 * 1024;
     public const int HistoryPageSize = 100;
     public const int MaxTextBytes = 4 * 1024 * 1024;
 
-    /// <summary>Длинный текст режется на сообщения не длиннее этого числа символов (до 192 КБ в UTF-8).</summary>
     public const int MaxPartChars = 64 * 1024;
 
-    /// <summary>
-    /// Режет длинный текст на части для отдельных сообщений, как это делает Telegram: по возможности на границе строки
-    /// или слова, не разрывая суррогатные пары. Склейка частей даёт исходный текст без потерь.
-    /// </summary>
     public static IReadOnlyList<string> SplitText(string text)
     {
         var parts = new List<string>();
@@ -49,7 +37,6 @@ public sealed partial class RoomConversation : IDisposable
 
             if (end < text.Length)
             {
-                // Ищем место разреза в последней четверти части: сначала перевод строки, затем пробел.
                 var from = end - MaxPartChars / 4;
                 var cut = text.LastIndexOf('\n', end - 1, end - from);
                 if (cut < 0) cut = text.LastIndexOf(' ', end - 1, end - from);
@@ -92,13 +79,10 @@ public sealed partial class RoomConversation : IDisposable
 
     public event Action<ChatMessage>? MessageAdded;
 
-    /// <summary>true — поток приёма открыт, false — идёт переподключение.</summary>
     public event Action<bool>? LinkChanged;
 
-    /// <summary>Комната закрыта или недоступна: приём остановлен.</summary>
     public event Action<string>? Closed;
 
-    /// <summary>Страница истории: последние сообщения или, если задано время, предшествующие ему.</summary>
     public async Task<IReadOnlyList<ChatMessage>> LoadHistoryAsync(
         DateTime? beforeLocal = null, int limit = HistoryPageSize, CancellationToken ct = default)
         => (await _history.LoadAsync(_roomId, limit, beforeLocal?.ToUniversalTime(), ct)).Select(ToChat).ToList();
@@ -162,10 +146,6 @@ public sealed partial class RoomConversation : IDisposable
         MessageAdded?.Invoke(ToChat(stored));
     }
 
-    /// <summary>
-    /// Вызывается после каждой синхронизации ключа: расшифровывает ожидавшие в памяти сообщения, для эпохи которых ключ
-    /// уже есть, и отбрасывает те, ключ которых уже не появится (эпоха старее текущей, а ключа нет).
-    /// </summary>
     public async Task ProcessPendingAsync(uint currentEpoch)
     {
         await _pendingGate.WaitAsync();

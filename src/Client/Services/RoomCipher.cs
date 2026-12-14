@@ -1,4 +1,3 @@
-// Весь код, который знает про классы библиотеки шифров, собран в этом файле.
 using System.Text;
 using src.Contracts;
 using src.Crypto.Symmetric;

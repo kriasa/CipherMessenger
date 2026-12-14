@@ -2,10 +2,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace src.Client.Data;
 
-/// <summary>
-/// Постоянное хранилище ключей комнат. Ключи лежат в базе аккаунта открытым текстом, на одном уровне доверия с
-/// локальной историей: сервер их не видит, защита файла базы — задача операционной системы и пользователя.
-/// </summary>
 public sealed class RoomKeyStore(AccountStorage storage)
 {
     public async Task<IReadOnlyList<StoredRoomKey>> LoadAsync(Guid roomId, CancellationToken ct = default)
