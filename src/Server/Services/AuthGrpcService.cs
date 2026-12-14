@@ -13,7 +13,7 @@ public sealed class AuthGrpcService(AccountManager accounts) : AuthService.AuthS
     public override async Task<RegisterReply> Register(RegisterRequest request, ServerCallContext context)
     {
         var user = await accounts.RegisterAsync(request.Login ?? "", request.Password ?? "", context.CancellationToken);
-        return new RegisterReply { UserId = user.UserId.ToString(), Login = user.Login };
+        return new RegisterReply();
     }
 
     [AllowAnonymous]

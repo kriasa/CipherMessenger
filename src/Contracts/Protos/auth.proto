@@ -17,10 +17,7 @@ message RegisterRequest {
   string password = 2;
 }
 
-message RegisterReply {
-  string user_id = 1;
-  string login = 2;
-}
+message RegisterReply {}
 
 message LoginRequest {
   string login = 1;
